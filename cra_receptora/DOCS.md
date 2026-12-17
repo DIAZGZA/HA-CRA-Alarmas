@@ -1,13 +1,31 @@
-# CRA Receptora
+<img src="https://raw.githubusercontent.com/DIAZGZA/HA-CRA-Alarmas/main/imagenes/logo.png" alt="CRA Receptora for Home Assistant" width="480">
 
-## Empezar
+# 🚨 Manual de CRA Receptora
+
+Tu propia central receptora de alarmas, dentro de Home Assistant.
+
+| Quiero… | Apartado |
+|---|---|
+| Probarla en cinco minutos | 🚀 Empezar |
+| Usar una alarma que ya tengo en Home Assistant | 🏠 Alarma de Home Assistant |
+| Conectar una central por red | 🌐 Central por red |
+| Conectar una central por su línea de teléfono | ☎️ Línea telefónica |
+| Ver la casa o hablar con ella | 📷 Cámaras y 🎙️ Voz |
+| Encender luces u otra cosa con una alarma | 📱 Avisos y automatizaciones |
+
+> [!IMPORTANT]
+> No es una central receptora homologada. Úsala como complemento: no sustituye a un servicio de seguridad contratado ni avisa a la policía.
+
+## 🚀 Empezar
 
 1. Inicia la aplicación y abre **CRA** en la barra lateral. Solo la ven los administradores de Home Assistant.
 2. En **Abonados**, pulsa **Añadir abonado**. Un abonado es una central.
 3. Elige cómo llega la señal y guarda.
 4. Pulsa **Simulacro** para ver cómo se comporta.
 
-## Una alarma que ya está en Home Assistant
+<img src="https://raw.githubusercontent.com/DIAZGZA/HA-CRA-Alarmas/main/imagenes/monitor.png" alt="Cola de incidencias, con datos inventados" width="760">
+
+## 🏠 Alarma de Home Assistant
 
 1. En **Cómo llega la señal**, elige **Por Home Assistant**.
 2. Marca sus alarmas en la lista.
@@ -15,9 +33,9 @@
 
 El número de abonado lo inventas tú.
 
-## Una central que envía SIA o Contact ID por red
+## 🌐 Central por red
 
-En la central, programa:
+Para centrales que envían SIA o Contact ID por Internet. Programa en la central:
 
 | Dato | Valor |
 |---|---|
@@ -31,20 +49,27 @@ En la central, programa:
 
 Para AES-128, la clave es de 32 cifras hexadecimales o de 16 caracteres, según la central. La receptora reconoce las dos formas.
 
-Si la central está en otra casa, usa siempre cifrado y abre en el router de Home Assistant solo el puerto 9500. Sin clave, cualquiera que conozca el número de abonado podría enviar señales falsas. Nginx Proxy Manager no hace falta para esto.
+> [!WARNING]
+> Si la central está en otra casa, usa siempre cifrado y abre en el router de Home Assistant solo el puerto 9500. Sin clave, cualquiera que conozca el número de abonado podría enviar señales falsas.
 
-### Si no llega nada
+Nginx Proxy Manager no hace falta para esto.
 
-Mira **Señales rechazadas** en la pestaña Comunicaciones:
+### 🔎 Si no llega nada
 
-- **Número sin dar de alta**: pulsa **Dar de alta**.
-- **La clave no coincide**: escríbela otra vez en los dos sitios.
-- **La hora no es correcta**: pon en hora la central. La hora de SIA DC-09 va en UTC.
-- **Llega sin cifrar**: activa el cifrado en la central o quita la clave del abonado.
+Mira **Señales rechazadas** en la pestaña **Comunicaciones**:
+
+| Qué dice | Qué hacer |
+|---|---|
+| Número sin dar de alta | Pulsa **Dar de alta** |
+| La clave no coincide | Escríbela otra vez en los dos sitios |
+| La hora no es correcta | Pon en hora la central. La hora de SIA DC-09 va en UTC |
+| Llega sin cifrar | Activa el cifrado en la central o quita la clave del abonado |
 
 Si tampoco aparece ahí, la señal no llega a Home Assistant: revisa la IP, el puerto y el router.
 
-## Trabajar como en una CRA
+## 🖥️ Atender una alarma
+
+<img src="https://raw.githubusercontent.com/DIAZGZA/HA-CRA-Alarmas/main/imagenes/gestion.png" alt="Gestión de una alarma, con datos inventados" width="760">
 
 - **Monitor:** la cola de incidencias. Primero las que nadie atiende, después por prioridad (1 alarma, 2 sin comunicación, 3 avería) y, a igual prioridad, la más antigua.
 - **Atender** abre la pantalla de gestión: plan de acción, contactos por orden, fotos, señales, alarmas anteriores y bitácora.
@@ -53,7 +78,7 @@ Si tampoco aparece ahí, la señal no llega a Home Assistant: revisa la IP, el p
 
 El plan de acción y los contactos se escriben en la ficha del abonado, uno por línea.
 
-## Cámaras
+## 📷 Cámaras
 
 Sirve cualquier cámara que ya funcione en Home Assistant.
 
@@ -64,7 +89,7 @@ Con cada alarma se guardan cinco fotos por cámara en unos 20 segundos, hasta se
 
 Las fotos no entran en las copias de seguridad, para que no crezcan demasiado. Se borran con su incidencia al cumplirse los días de **Ajustes**.
 
-## Hablar con la casa
+## 🎙️ Voz: hablar con la casa
 
 El botón **Hablar con la casa** llama al número que pongas en la ficha:
 
@@ -72,7 +97,7 @@ El botón **Hablar con la casa** llama al número que pongas en la ficha:
 - **SIP, con otra aplicación:** abre la aplicación SIP del móvil.
 - **Llamada de teléfono:** para centrales con línea fija o GSM.
 
-## Contact ID por la línea telefónica
+## ☎️ Línea telefónica (Contact ID)
 
 La central cree que llama por teléfono a una receptora. Un adaptador SIP convierte su línea en una llamada a Asterisk, y Asterisk se la pasa a esta aplicación. La central solo recibe el tono de conformidad cuando la señal ya está guardada.
 
@@ -80,9 +105,13 @@ La central cree que llama por teléfono a una receptora. Un adaptador SIP convie
 Central ─ línea telefónica ─ adaptador SIP (FXS) ─ red ─ Asterisk ─ CRA Receptora
 ```
 
-**1. CRA Receptora.** En **Configuración → Red**, pon `4573` en el puerto de la línea telefónica y guarda. No abras ese puerto en el router.
+### Paso 1. CRA Receptora
 
-**2. El adaptador en Asterisk.** Añade a `pjsip_custom.conf`, con tu propia contraseña:
+En **Configuración → Red**, pon `4573` en el puerto de la línea telefónica y guarda. No abras ese puerto en el router.
+
+### Paso 2. El adaptador en Asterisk
+
+Añade a `pjsip_custom.conf`, con tu propia contraseña:
 
 ```ini
 [200]
@@ -107,38 +136,50 @@ max_contacts=1
 remove_existing=yes
 ```
 
-**3. El número 900.** En la pestaña **Comunicaciones** de la CRA, pulsa **Copiar** y pega el texto al final de `extensions.conf`. Reinicia Asterisk.
+### Paso 3. El número 900
+
+En la pestaña **Comunicaciones** de la CRA, pulsa **Copiar** y pega el texto al final de `extensions.conf`. Reinicia Asterisk.
 
 Si ha habido una alarma y la central mantiene abierta la llamada, ese texto hace sonar la extensión 100 para que puedas hablar. Cambia `100` por la tuya.
 
-**4. El adaptador.** Usuario `200`, códec `PCMA` (G.711 A) y tonos DTMF por **RFC 2833**. No uses «In-audio»: en las pruebas se perdían dígitos.
+### Paso 4. El adaptador
 
-**5. La central.** Número de teléfono `900`, protocolo Contact ID y un código de cliente de cuatro cifras. Ese es el número de abonado.
+Usuario `200`, códec `PCMA` (G.711 A) y tonos DTMF por **RFC 2833**. No uses «In-audio»: en las pruebas se perdían dígitos.
 
-**6. El abonado.** Marca **Aceptar también Contact ID por la línea telefónica**.
+### Paso 5. La central
+
+Número de teléfono `900`, protocolo Contact ID y un código de cliente de cuatro cifras. Ese es el número de abonado.
+
+### Paso 6. El abonado
+
+Marca **Aceptar también Contact ID por la línea telefónica**.
+
+### 🔎 Comprobarlo
 
 Haz una prueba desde la central y mira **Comunicaciones → Línea telefónica**:
 
-- **La central no ha enviado ningún tono:** no oye el saludo o usa otro protocolo.
-- **Llegan tonos, pero con errores:** revisa RFC 2833 y el códec.
-- **Abonado sin dar de alta:** el código de la central no coincide, o falta marcar la casilla.
+| Qué dice | Qué revisar |
+|---|---|
+| La central no ha enviado ningún tono | No oye el saludo o usa otro protocolo |
+| Llegan tonos, pero con errores | RFC 2833 y el códec del adaptador |
+| Abonado sin dar de alta | El código de la central, y que la casilla esté marcada |
 
 Si la misma alarma llega también por Home Assistant o por red en los dos minutos siguientes, se apunta sin avisar otra vez.
 
-No abras los puertos de Asterisk en el router. Para usarlo desde fuera, conéctate con una VPN. El adaptador, el router y Home Assistant deben estar en un SAI.
+> [!CAUTION]
+> No abras los puertos de Asterisk en el router. Para usarlo desde fuera, conéctate con una VPN.
 
-## Supervisión
+El adaptador, el router y Home Assistant deben estar en un SAI.
+
+## 📡 Supervisión
 
 Si un abonado pasa más minutos de los indicados sin enviar nada, se abre una incidencia de **Sin comunicación**. Se cierra sola cuando vuelve. Tras reiniciar la receptora hay dos minutos de margen.
 
-## Avisos
+## 📱 Avisos y automatizaciones
 
 En **Ajustes** puedes poner los móviles que reciben las alarmas y las pérdidas de comunicación. Si hay cámaras, la alarma lleva la imagen del momento. Las averías no avisan al móvil.
 
-También se lanzan dos eventos para automatizaciones:
-
-- `cra_receptora_evento`: cada señal. Datos: `numero`, `nombre`, `categoria`, `texto`, `zona`, `usuario`, `area`, `codigo`, `fin` y `prueba`.
-- `cra_receptora_incidencia`: cada cambio de una incidencia. Datos: `numero`, `nombre`, `tipo` (`alarma`, `averia` o `conexion`), `estado`, `texto`, `nueva` y `prueba`.
+También se lanzan dos eventos. Este ejemplo enciende una luz con cada alarma nueva:
 
 ```yaml
 triggers:
@@ -153,7 +194,15 @@ actions:
       entity_id: light.pasillo
 ```
 
-## Escucha Fibro
+<details>
+<summary><b>Datos que lleva cada evento</b></summary>
+
+- `cra_receptora_evento`: cada señal. Datos: `numero`, `nombre`, `categoria`, `texto`, `zona`, `usuario`, `area`, `codigo`, `fin` y `prueba`.
+- `cra_receptora_incidencia`: cada cambio de una incidencia. Datos: `numero`, `nombre`, `tipo` (`alarma`, `averia` o `conexion`), `estado`, `texto`, `nueva` y `prueba`.
+
+</details>
+
+## 🧪 Escucha Fibro
 
 Está en la pestaña **Comunicaciones**.
 
@@ -161,6 +210,14 @@ Graba lo que una Bentel o DSC envía por Fibro al puerto 3061 UDP, para estudiar
 
 El archivo de capturas no lleva direcciones IP, pero puede llevar el número de abonado. No lo publiques sin mirarlo.
 
-## Datos guardados
+## 🔒 Datos guardados
 
 Todo queda en Home Assistant y entra en sus copias de seguridad, incluidas las claves de cifrado, las direcciones y los teléfonos de los contactos. Guarda esas copias en un lugar seguro.
+
+## 💬 Ayuda
+
+Si algo falla, abre un aviso en [GitHub](https://github.com/DIAZGZA/HA-CRA-Alarmas/issues) con lo que salga en la pestaña **Registro**. Quita antes claves, teléfonos, direcciones y números de abonado.
+
+<a href="https://www.home-assistant.io"><img src="https://raw.githubusercontent.com/DIAZGZA/HA-CRA-Alarmas/main/imagenes/home-assistant-logomark-color-on-light.svg" alt="Home Assistant" width="48"></a>
+
+Hecho para [Home Assistant](https://www.home-assistant.io). Proyecto no oficial: el nombre y el logotipo de Home Assistant son marcas de la Open Home Foundation.
