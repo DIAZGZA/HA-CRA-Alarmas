@@ -292,89 +292,148 @@ def test_capture_only_when_asked(tmp_path):
             await box.core.handle(b"\x01\x02fibro?", "10.0.0.9", 3061)
             assert not await box.store.run(box.store.captures)
             box.core.settings["captura"] = True
-            assert await box.core.handle(b"\x01\x02fibro?", "10.0.0.9", 3061) is None
+            assert await box.core.handle(b"\x01\x02fibro?", "10.0.0.9", 3061) == []
             assert (await box.store.run(box.store.captures))[0]["datos"] == b"\x01\x02fibro?"
     asyncio.run(go())
 
 
-def fibro_hello(count: int) -> bytes:
-    """Like what a Bentel ABS-IP sends while nobody answers, with an invented sender."""
-    f = bytearray(b"\x00\x00\xff\xff\xff\x7e\x00\x36\x10\x30" + bytes(6) + count.to_bytes(2, "big") + b"\x80\x00\x00"
-                  + bytes.fromhex("00020a0b0c0d0e") + bytes.fromhex("00000000000200090272") + b"00000000000020A0B0C0D")
-    f[19:21] = (sum(f[5:19]) + sum(f[21:])).to_bytes(2, "big")
-    return bytes(f)
-
-
-def fibro_next(count: int, seq: int = 1) -> bytes:
-    """The message after the greeting is accepted."""
-    f = bytearray(fibro_hello(count))
-    f[9], f[13], f[18] = 0x40, seq, 0x05
+def fibro_msg(kind="1030", number=0, count=4, flag=0x80, event="", sender="1234") -> bytes:
+    """Like what a Bentel ABS-IP sends, with an invented panel."""
+    f = bytearray(bytes.fromhex(sender.zfill(10)) + b"\x7e\x00\x00" + bytes.fromhex(kind) + number.to_bytes(4, "big")
+                  + b"\x00\x00" + count.to_bytes(2, "big") + bytes((flag, 0, 0)) + bytes.fromhex("00020a0b0c0d0e")
+                  + bytes.fromhex("00000000000200090272") + b"00000000000020A0B0C0D" + event.encode())
+    f[6:8] = (len(f) - 5).to_bytes(2, "big")
     f[19:21] = fibro.checksum(f).to_bytes(2, "big")
     return bytes(f)
 
 
-def test_fibro_candidates():
-    hello = fibro_hello(4)
-    assert len(hello) == 59 and len(set(fibro.NAMES)) == len(fibro.NAMES)
-    for name, build in fibro.CANDIDATES:
-        reply = build(hello)
-        assert fibro._frame(reply) and reply[:5] == hello[:5]
-        assert int.from_bytes(reply[19:21], "big") == sum(reply[5:19]) + sum(reply[21:])
-        assert len(reply) == (59 if name.startswith("entero") else 21)
+def cid(text: str) -> str:
+    total = sum(int(c, 16) or 10 for c in text)
+    return text + "0123456789ABCDEF"[-total % 15 or 15]
 
 
-def test_fibro_follows_the_conversation():
-    tester = fibro.Tester()
-    for n in range(3):  # the greeting always gets the answer that is known to work
-        reply, _, news = tester.answer("10.0.0.9", fibro_hello(0x44B + n))
-        assert news is None and reply == dict(fibro.CANDIDATES)["cabecera 10 31 / 80"](fibro_hello(0x44B + n))
-    # What was really sent when the panel accepted it.
-    assert tester.answer("x", fibro_hello(0x44B))[0].hex(" ") == (
-        "00 00 ff ff ff 7e 00 10 10 31 00 00 00 00 00 00 04 4b 80 01 9e")
-    reply, name, news = tester.answer("10.0.0.9", fibro_next(0x44E))
-    assert news == "tipo nuevo 10 40 tras auto 10 31 cabecera"
-    assert reply[8:19].hex(" ") == "10 41 00 00 00 01 00 00 04 4e 05" and len(reply) == 21
-    names = [name] + [tester.answer("10.0.0.9", fibro_next(0x44F + n))[1] for n in range(3)]
-    assert len(set(names)) == 3 and names[3] == names[0]  # it repeats: other forms
-    assert tester.answer("10.0.0.9", fibro_next(0x460, seq=2))[1] == names[0]  # another message
-    assert tester.answer("10.0.0.9", reply)[0] is None  # never answer an answer
-    assert tester.answer("10.0.0.9", b"garbage")[0] is None
+ARMED = cid("123418340001001")
+OPENED = cid("123418140001001")
 
 
-def test_fibro_silence_restart_and_one_answer():
-    clock = [0.0]
-    tester = fibro.Tester(now=lambda: clock[0])
-    for n, wait in enumerate((0, 3, 63, 3)):  # what it does when nobody answers well
-        clock[0] += wait
-        reply, name, news = tester.answer("10.0.0.9", fibro_hello(10 + n), only="cabecera 90 30 / 80")
-        assert name == "cabecera 90 30 / 80" and reply[8:10] == b"\x90\x30" and news is None
-    clock[0] += 250
-    assert tester.answer("10.0.0.9", fibro_hello(200))[2] == "silencio de 250 s tras cabecera 90 30 / 80"
-    clock[0] += 3
-    assert tester.answer("10.0.0.9", fibro_hello(4))[2].startswith("reinicio tras ")
+class FibroPanel:
+    """Goes on to the next event only when it gets one exact form of answer."""
+
+    def __init__(self, accepts: str):
+        self.accepts, self.number, self.count = accepts, 0, 0
+
+    async def send(self, core, kind, event="", flag=0x21):
+        self.count += 1
+        core._buckets.clear()  # years of signals in a second
+        f = fibro_msg(kind, self.number, self.count, flag, event)
+        replies = await core.handle(f, "10.0.0.9", 3061)
+        good = fibro.FORMS[self.accepts](f) if event else fibro.build(f, bytes((f[8], f[9] + 1)))
+        if any(data == good for _, data in replies):
+            self.number += 1
+            return True
+        return False
+
+    async def event(self, core, text):
+        for turn in range(4):
+            if await self.send(core, "1118", text, 0x21 if turn % 2 else 0x01):
+                return turn + 1
+        return 0
 
 
-def test_fibro_answers_only_when_asked(tmp_path):
+def test_fibro_messages():
+    f = fibro_msg("1118", event=ARMED)
+    assert fibro.valid(f) and fibro.account(f) == "1234" and len(f) == 75
+    assert fibro.contact_id(f) == ("1234", "3400 01 001")
+    assert fibro.contact_id(fibro_msg("1118", event=ARMED[:-1] + "0")) is None  # bad check digit
+    assert not fibro.valid(f[:-1] + b"0") and not fibro.valid(b"junk")
+    for build in fibro.FORMS.values():
+        assert fibro.valid(build(f)) and build(f)[:5] == f[:5]
+    # The answers that a real panel accepted.
+    assert fibro.build(fibro_msg(count=0x44B), b"\x10\x31")[5:].hex(" ") == "7e 00 10 10 31 00 00 00 00 00 00 04 4b 80 01 9e"
+
+
+@pytest.mark.parametrize("right", list(fibro.FORMS))
+def test_fibro_finds_the_answer(tmp_path, right):
     async def go():
         async with Box(tmp_path) as box:
-            box.core.settings["captura"] = True
-            assert await box.core.handle(fibro_hello(4), "10.0.0.9", 3061) is None
-            box.core.settings["fibro_respuestas"] = True
-            assert await box.core.handle(fibro_hello(5), "10.0.0.9", 9500) is None
-            assert await box.core.handle(fibro_hello(6), "10.0.0.9", 3061) == fibro._next(fibro_hello(6), 0)[0]
-            rows = await box.store.run(box.store.captures)
-            assert [r["sentido"] for r in rows][:2] == ["sale auto 10 31 cabecera", "llega"]
-            server = await asyncio.get_running_loop().create_datagram_endpoint(lambda: UdpReceiver(box.core, 3061), ("127.0.0.1", 0))
-            got = asyncio.get_running_loop().create_future()
+            box.core.settings.update(captura=True, fibro_respuestas=True)
+            panel = FibroPanel(right)
+            assert await panel.send(box.core, "1030")
+            for n in range(40):
+                await panel.event(box.core, ARMED if n % 2 else OPENED)
+                await panel.send(box.core, "1032")
+            assert await panel.event(box.core, ARMED) == 1 and await panel.event(box.core, OPENED) == 1
+            search = box.core._fibro._search["10.0.0.9"]
+            assert fibro.FORMS[search.found](fibro_msg("1118", event=ARMED)) == fibro.FORMS[right](fibro_msg("1118", event=ARMED))
+    asyncio.run(go())
+
+
+def test_fibro_forgets_an_answer_that_stops_working(tmp_path):
+    async def go():
+        async with Box(tmp_path) as box:
+            box.core.settings.update(captura=True, fibro_respuestas=True)
+            panel = FibroPanel("10 31")
+            for n in range(30):
+                await panel.event(box.core, ARMED if n % 2 else OPENED)
+            panel.accepts = "91 19"
+            for n in range(40):
+                await panel.event(box.core, ARMED if n % 2 else OPENED)
+            assert await panel.event(box.core, ARMED) == 1
+    asyncio.run(go())
+
+
+def test_fibro_events_are_stored_once_and_only_then_answered(tmp_path):
+    async def go():
+        async with Box(tmp_path) as box:
+            for count in range(4):
+                assert await box.core.handle(fibro_msg("1118", 7, count, event=ARMED), "10.0.0.9", 3061) == []
+            assert await box.core.handle(fibro_msg("1032", 8, flag=4), "10.0.0.9", 3061) == []
+            [event] = await box.events()
+            assert (event["categoria"], event["usuario"], event["area"], event["protocolo"]) == ("armado", "Ana", "Interior", "Fibro")
+            assert not await box.store.run(box.store.captures)
+            assert (await box.store.run(box.store.account, box.id))["ultima_senal"]
+            await box.core.handle(fibro_msg("1118", 8, event=cid("123418113001015")), "10.0.0.9", 3061)
+            [incident] = await box.incidents()
+            assert incident["tipo"] == "alarma"
+            box.core.settings.update(captura=True, fibro_respuestas=True)
+            stranger = fibro_msg("1118", event=cid("999918340001001"), sender="9999")
+            assert await box.core.handle(stranger, "10.0.0.9", 3061) == []
+            assert (await box.store.run(box.store.unknowns))[0]["numero"] == "9999"
+            assert await box.core.handle(fibro_msg("1119"), "10.0.0.9", 3061) == []
+            assert await box.core.handle(b"\x00", "10.0.0.9", 3061) == []
+    asyncio.run(go())
+
+
+def test_fibro_with_key_is_not_read_in_clear(tmp_path):
+    async def go():
+        async with Box(tmp_path, clave=KEY) as box:
+            box.core.settings.update(captura=True, fibro_respuestas=True)
+            assert await box.core.handle(fibro_msg("1118", event=ARMED), "10.0.0.9", 3061) == []
+            assert not await box.events()
+    asyncio.run(go())
+
+
+def test_fibro_network(tmp_path):
+    async def go():
+        async with Box(tmp_path) as box:
+            box.core.settings.update(captura=True, fibro_respuestas=True)
+            loop, got = asyncio.get_running_loop(), asyncio.Queue()
+            server, _ = await loop.create_datagram_endpoint(lambda: UdpReceiver(box.core, 3061), ("127.0.0.1", 0))
 
             class Panel(asyncio.DatagramProtocol):
                 def datagram_received(self, data, addr):
-                    got.set_result(data)
-            panel, _ = await asyncio.get_running_loop().create_datagram_endpoint(Panel, remote_addr=server[0].get_extra_info("sockname"))
-            panel.sendto(fibro_hello(7))
-            assert await asyncio.wait_for(got, 2) == fibro._next(fibro_hello(7), 0)[0]
+                    got.put_nowait(data)
+            panel, _ = await loop.create_datagram_endpoint(Panel, remote_addr=server.get_extra_info("sockname"))
+            panel.sendto(fibro_msg())
+            assert (await asyncio.wait_for(got.get(), 2))[8:10] == b"\x10\x31"
+            panel.sendto(fibro_msg("1118", 1, event=ARMED))
+            replies = [await asyncio.wait_for(got.get(), 2) for _ in range(fibro.BATCH)]
+            assert len(set(replies)) == fibro.BATCH
+            await asyncio.sleep(0.1)
+            kinds = [r["sentido"] for r in await box.store.run(box.store.captures)]
+            assert "sale 10 31" in kinds and sum(k.startswith("sale") for k in kinds) == fibro.BATCH + 1
             panel.close()
-            server[0].close()
+            server.close()
     asyncio.run(go())
 
 

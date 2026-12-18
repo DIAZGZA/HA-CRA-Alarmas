@@ -110,7 +110,7 @@ Necesitas Home Assistant OS, con tienda de aplicaciones (antes «complementos»)
 | **SIA DC-09** con eventos Contact ID (ADM-CID) | ✅ TCP y UDP |
 | **Cifrado AES** de 128, 192 y 256 bits | ✅ |
 | **Contact ID por línea telefónica** | ✅ Con Asterisk y un adaptador SIP |
-| **Fibro** (Bentel y DSC) | ❌ Solo graba los mensajes para estudiarlos |
+| **Fibro** (Bentel y DSC) | 🧪 En pruebas: entiende los eventos sin cifrar, pero todavía no sabe confirmarlos a la central |
 
 Fibro es un protocolo cerrado y su fabricante no ha publicado cómo funciona.
 

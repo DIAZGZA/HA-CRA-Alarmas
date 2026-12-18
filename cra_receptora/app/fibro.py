@@ -1,120 +1,168 @@
-"""Experiment to find out what a Fibro (Sur-Gard) sender expects as an answer.
+"""Fibro (Sur-Gard), as far as it has been worked out from two real Bentel ABS-IP.
 
-Nobody has published the protocol. What is known, from two real Bentel ABS-IP:
+Nobody has published the protocol. A message:
 
-    00 00 ff ff ff   Fibro account (factory value 0000FFFFFF)
-    7e               start of the message
-    00 36            length, counted from the 7e
-    10 30            type
-    00 00 00 nn 00 00  nn: 0 in the greeting, 1 in the next message
-    xx xx            counter, in seconds
-    80               80 in the greeting, 05 in the next message
-    xx xx            checksum: sum of all the bytes from the 7e, leaving out these two
-    ...              MAC, version and MAC again as text
+     0- 4   Fibro account (factory value 0000FFFFFF)
+     5      7e
+     6- 7   length, counted from the 7e
+     8- 9   type
+    10-13   number of the message: goes up by one only when our answer is accepted
+    16-17   counter, in seconds
+    18      flags: copied in the answer. In an event, 20 changes from one try to the next
+    19-20   checksum: sum of all the bytes from the 7e, leaving out these two
+    21-58   MAC, version and MAC again as text
+    59-74   only in events: Contact ID, 16 digits, with its own check digit
 
-The greeting (10 30) is repeated for ever until it gets 10 31: the same header, without the
-rest. Then the sender goes on with 10 40. So the rule tried here is "type plus one". When a
-message other than the greeting is repeated, other forms of the same answer are tried.
-Everything is recorded. This does not understand events: nothing here protects anybody.
+    10 30   greeting, repeated for ever until it gets 10 31
+    10 40   seen after some greetings, gets 10 41
+    10 32   supervision, gets 10 33
+    11 18   event. The answer is NOT known: the panel sends it four times and gives up
+
+The answers known are the header alone with the type plus one. For the events, Tester looks
+for the right one: it sends a few forms each time and sees whether the number goes up.
 """
 
 from __future__ import annotations
 
-import time
-
 PORT = 3061
-_COUNTERS = {16, 17, 19, 20}  # bytes that change from one try to the next
-GREETING = b"\x10\x30"
-SILENCE = 120  # seconds: without answers the sender never stops for more than ~65
-
-
-def _frame(f: bytes) -> bool:
-    return len(f) >= 21 and f[5] == 0x7E and int.from_bytes(f[6:8], "big") == len(f) - 5
+GREETING, EVENT = b"\x10\x30", b"\x11\x18"
+KNOWN = (GREETING, b"\x10\x40", b"\x10\x32")
+BATCH = 4  # forms tried for each copy of an event
+GAP = 0.8  # seconds between them: the panel repeats the event every five
+_HEADER = 21
+_SENDER = 59
+_GIVE_UP = 3  # copies of an event after which a form that used to work is no longer trusted
 
 
 def checksum(f: bytes) -> int:
-    return (sum(f[5:19]) + sum(f[21:])) & 0xFFFF
+    return (sum(f[5:19]) + sum(f[_HEADER:])) & 0xFFFF
 
 
-def _reply(f: bytes, kind: bytes, flag: int, body: bytes) -> bytes:
-    """The header of what came in with another type and flag, with its length and checksum right."""
-    out = bytearray(f[:21] + body)
+def valid(f: bytes) -> bool:
+    return (len(f) >= _HEADER and f[5] == 0x7E and int.from_bytes(f[6:8], "big") == len(f) - 5
+            and int.from_bytes(f[19:21], "big") == checksum(f))
+
+
+def account(f: bytes) -> str:
+    return f[:5].hex().upper().lstrip("0")
+
+
+def contact_id(f: bytes) -> tuple[str, str] | None:
+    """Event -> (account, "1131 01 015"). None if it is not one, or it arrived damaged."""
+    if f[8:10] != EVENT or len(f) != _SENDER + 16:
+        return None
+    text = f[_SENDER:].decode("ascii", "replace").upper()
+    if any(c not in "0123456789ABCDEF" for c in text) or text[4:6] not in ("18", "98"):
+        return None
+    if sum(int(c, 16) or 10 for c in text) % 15:
+        return None
+    return text[:4], f"{text[6:10]} {text[10:12]} {text[12:15]}"
+
+
+def build(f: bytes, kind: bytes, flag: int | None = None, body: bytes = b"") -> bytes:
+    """The header of what came in with another type, with its length and checksum right."""
+    out = bytearray(f[:_HEADER] + body)
     out[6:8] = (len(out) - 5).to_bytes(2, "big")
     out[8:10] = kind
-    out[18] = flag
+    if flag is not None:
+        out[18] = flag
     out[19:21] = checksum(out).to_bytes(2, "big")
     return bytes(out)
 
 
-def _candidates():
-    kinds = [bytes.fromhex(k) for k in ("1030", "1031", "1130", "9030", "2030", "10b0", "1006", "1000", "1020", "1040")]
-    for whole, flags in ((False, (0x80, 0x00, 0x40)), (True, (0x80, 0x00))):
-        for flag in flags:
-            for kind in kinds:
-                name = f"{'entero' if whole else 'cabecera'} {kind.hex(' ')} / {flag:02x}"
-                yield name, lambda f, k=kind, g=flag, w=whole: _reply(f, k, g, f[21:] if w else b"")
+def _forms() -> dict:
+    def form(kind: str, flag=None, start=_HEADER, end=_HEADER):
+        return lambda f: build(f, bytes.fromhex(kind), flag, f[start:end])
+
+    # 11 19 alone, the obvious one, was tried with a real panel and does not work.
+    forms = {
+        "11 19 entero": form("1119", end=None), "11 19 con equipo": form("1119", end=_SENDER),
+        "11 18": form("1118"), "10 19": form("1019"),
+        "10 31": form("1031"), "10 33": form("1033"), "10 41": form("1041"),
+        "11 19 con evento": form("1119", start=_SENDER, end=None),
+    }
+    forms |= {f"11 19 / {flag:02x}": form("1119", flag) for flag in (0x80, 0x00, 0x05, 0x04)}
+    forms["11 19 / cambiado"] = lambda f: build(f, b"\x11\x19", f[18] ^ 0x20)
+    forms["11 18 entero"] = form("1118", end=None)
+    forms |= {f"{k[:2]} {k[2:]}": form(k) for k in (
+        "1018", "1218", "1219", "1198", "1199", "9118", "9119", "1106", "1121", "1158", "111a", "1130", "1131", "1100")}
+    return forms
 
 
-CANDIDATES = list(_candidates())
+FORMS = _forms()
 
 
-def shape(f: bytes) -> bytes:
-    """The packet without its counters: equal shapes mean the sender is repeating itself."""
-    return bytes(0 if i in _COUNTERS else b for i, b in enumerate(f))
+class _Search:
+    """What is known about the answer to the events of one panel."""
 
+    def __init__(self) -> None:
+        self.pool = list(FORMS)
+        self.batch: list[str] = []
+        self.number = 0
+        self.found = ""
+        self.misses = 0
+        self.narrow = False
 
-NAMES = [name for name, _ in CANDIDATES]
+    def judge(self, number: int, kind: bytes) -> str | None:
+        """Any later message tells whether the last answers were right. Returns news."""
+        batch, self.batch = self.batch, []
+        if not batch or kind == GREETING:
+            return None
+        if number == self.number + 1:
+            self.misses = 0
+            if self.found:
+                return None
+            self.pool, self.narrow = batch, True
+            if len(batch) == 1:
+                self.found = batch[0]
+                return f"evento confirmado con «{self.found}»"
+            return "evento confirmado con una de estas: " + ", ".join(batch)
+        # A supervision may arrive before the whole batch has gone out: it rules nothing out.
+        if number == self.number and kind == EVENT:
+            if self.found:
+                self.misses += 1
+                if self.misses < _GIVE_UP:
+                    return None
+                self.found, self.misses = "", 0
+                self.pool = []
+            self.pool = [name for name in self.pool if name not in batch]
+            if not self.pool:
+                self.pool, self.narrow = list(FORMS), False
+                return "ninguna respuesta ha servido: se empieza otra vez"
+        return None
 
-
-def _clock(f: bytes) -> int | None:
-    return int.from_bytes(f[16:18], "big") if _frame(f) else None
-
-
-# Answers to a message whose answer is not known yet, in this order.
-VARIANTS = [("cabecera", False, None), ("cabecera 80", False, 0x80), ("entero", True, None)]
-
-
-def _next(f: bytes, variant: int) -> tuple[bytes, str]:
-    """Type plus one. The variant only matters after the greeting."""
-    name, whole, flag = VARIANTS[variant % len(VARIANTS)]
-    kind = bytes((f[8], f[9] | 1))
-    return _reply(f, kind, f[18] if flag is None else flag, f[21:] if whole else b""), f"auto {kind.hex(' ')} {name}"
+    def next(self, number: int) -> list[str]:
+        self.number = number
+        self.batch = [self.found] if self.found else self.pool[:1 if self.narrow else BATCH]
+        return self.batch
 
 
 class Tester:
-    """Answers each packet and remembers what it did."""
-
-    def __init__(self, now=time.monotonic) -> None:
-        self._now = now
-        self._last: dict[str, tuple[str, float, int | None]] = {}
+    def __init__(self) -> None:
         self._kinds: dict[str, set[str]] = {}
-        self._tries: dict[str, tuple[bytes, int]] = {}
+        self._search: dict[str, _Search] = {}
 
-    def answer(self, ip: str, data: bytes, only: str = "") -> tuple[bytes | None, str, str | None]:
-        """Returns the reply, its name, and what the sender did that is new, if anything."""
-        now, good = self._now(), _frame(data)
-        kind = data[8:10].hex(" ") if good else "desconocido"
-        news = None
+    def answer(self, ip: str, f: bytes, stored: bool) -> tuple[list[tuple[str, bytes]], list[str]]:
+        """Returns the replies, with their names, and what is new. An event that was not
+        stored gets no answer: the panel must know that nobody has seen it."""
+        kind = f[8:10] if valid(f) else b""
+        news = []
+        name = kind.hex(" ") or "desconocido"
         kinds = self._kinds.setdefault(ip, set())
-        if previous := self._last.get(ip):
-            name, when, clock = previous
-            after = f" tras {name}" if name else ""
-            if kind not in kinds:
-                news = f"tipo nuevo {kind}{after}"
-            elif now - when > SILENCE:
-                news = f"silencio de {now - when:.0f} s{after}"
-            elif good and clock is not None and _clock(data) < clock:
-                news = f"reinicio{after}"
-        kinds.add(kind)
-        if not good or data[9] & 1:  # not a question: an answer to it could start a loop
-            self._last[ip] = ("", now, _clock(data))
-            return None, "", news
-        if only in NAMES:
-            reply, name = CANDIDATES[NAMES.index(only)][1](data), only
-        else:
-            seen, n = self._tries.get(ip, (b"", -1))
-            n = n + 1 if seen == shape(data) and data[8:10] != GREETING else 0
-            self._tries[ip] = (shape(data), n)
-            reply, name = _next(data, n)
-        self._last[ip] = (name, now, _clock(data))
-        return reply, name, news
+        if name not in kinds:
+            kinds.add(name)
+            news.append(f"tipo nuevo {name}")
+        if not kind:
+            return [], news
+        if len(self._search) > 50:
+            self._search.clear()
+        search = self._search.setdefault(ip, _Search())
+        number = int.from_bytes(f[10:14], "big")
+        if found := search.judge(number, kind):
+            news.append(found)
+        if kind in KNOWN:
+            reply = bytes((kind[0], kind[1] + 1))
+            return [(reply.hex(" "), build(f, reply))], news
+        if kind == EVENT and stored:
+            return [(form, FORMS[form](f)) for form in search.next(number)], news
+        return [], news

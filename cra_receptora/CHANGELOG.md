@@ -1,5 +1,16 @@
 # Cambios
 
+## 0.4.0
+
+- Fibro: **la receptora ya entiende los eventos** Contact ID que llegan sin cifrar. Armados, desarmados, alarmas y averías salen en el Monitor con su partición, zona y usuario, y las alarmas abren incidencia y avisan como las demás.
+- Fibro: cualquier mensaje de la central cuenta como comunicación del abonado, así que deja de salir «Sin comunicación» mientras hay supervisión.
+- Fibro: contesta bien al saludo y a la supervisión de una Bentel ABS-IP, comprobado con una central real.
+- Fibro: **falta la confirmación de los eventos**. La central repite cada uno cuatro veces y puede dar fallo de receptora. La receptora busca sola la respuesta correcta y, cuando la encuentra, lo dice en el registro y la sigue usando.
+- Un evento solo se contesta después de guardarlo. Si el abonado no está dado de alta, o tiene clave y llega sin cifrar, no se contesta.
+- Desaparece la lista **Qué respuesta**: ya no hace falta elegir.
+- Arreglo: el registro ya no se llena de «Mensaje descartado: not DC-09» con cada mensaje Fibro.
+- Escucha Fibro: cuando no hay capturas lo dice, en vez de esconder sin más el botón de descargar.
+
 ## 0.3.3
 
 - Fibro: **encontrada la respuesta al saludo**. Una Bentel ABS-IP deja de repetirlo y pasa al mensaje siguiente.

@@ -67,8 +67,7 @@ DEFAULTS: dict[str, Any] = {
     "conservar_dias": 365,
     "moviles": [],
     "captura": False,
-    "fibro_respuestas": False,  # answer Fibro with candidates, to find the right one
-    "fibro_respuesta": "",  # only this candidate; empty: follow the conversation
+    "fibro_respuestas": False,  # answer Fibro: greeting, supervision and, for the events, the search
     "panel_voz": "/lovelace",
     "clave_telefono": "",  # created on the first start
 }

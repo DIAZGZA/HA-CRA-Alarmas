@@ -15,6 +15,7 @@ from .store import Store
 
 _LOGGER = logging.getLogger("cra")
 _REPEAT_WINDOW = 60  # a panel that missed our reply sends the same thing again
+_FIBRO_REPEAT = 30  # seconds: longer than the pause between two copies of an event
 _REMEMBER = 900
 _PER_IP = 20  # signals per second from one address
 _MAX_IPS = 2000
@@ -34,6 +35,7 @@ class Core:
         self._warned: dict[str, float] = {}
         self._alarm_path: dict[int, tuple[float, str]] = {}
         self._fibro = fibro.Tester()
+        self._fibro_last: dict[int, tuple[str, float]] = {}
 
     async def start(self) -> None:
         self.settings = await self.store.run(self.store.settings)
@@ -69,31 +71,60 @@ class Core:
         await self.store.run(self.store.unknown, number or "(vacío)", ip, kind, reason)
         await self.tell("desconocido", {})
 
-    async def capture(self, data: bytes, ip: str, port: int) -> bytes | None:
-        """Keeps what nobody understands. On the Fibro port it may also try an answer."""
-        if not self.settings.get("captura"):
-            return None
-        await self.store.run(self.store.add_capture, ip, port, data[: dc09.MAX_FRAME])
-        reply = None
-        if port == fibro.PORT and self.settings.get("fibro_respuestas"):
-            reply, name, news = self._fibro.answer(ip, data, self.settings.get("fibro_respuesta", ""))
-            if news:
-                _LOGGER.warning("Fibro: la central hace algo nuevo: %s", news)
-                await self.store.run(self.store.add_capture, ip, port, b"", news)
-            if reply:
-                await self.store.run(self.store.add_capture, ip, port, reply, f"sale {name}")
-        await self.tell("captura", {})
-        return reply
+    async def capture(self, data: bytes, ip: str, port: int, kind: str = "llega") -> None:
+        """Keeps what goes through, for whoever wants to study it."""
+        if self.settings.get("captura"):
+            await self.store.run(self.store.add_capture, ip, port, data[: dc09.MAX_FRAME], kind)
+            await self.tell("captura", {})
 
-    async def handle(self, frame: bytes, ip: str, port: int) -> bytes | None:
-        """Process one frame. Returns the reply, or None to stay silent."""
+    async def fibro(self, frame: bytes, ip: str) -> list[tuple[str, bytes]]:
+        """One Fibro message. Returns the replies to try, with their names."""
+        stored = fibro.valid(frame) and await self._fibro_signal(frame, ip)
+        if not (self.settings.get("captura") and self.settings.get("fibro_respuestas")):
+            return []
+        replies, news = self._fibro.answer(ip, frame, stored)
+        for text in news:
+            _LOGGER.warning("Fibro: %s", text)
+            await self.capture(b"", ip, fibro.PORT, text)
+        return replies
+
+    async def _fibro_signal(self, frame: bytes, ip: str) -> bool:
+        """Store the event, if it is one. True when it is safe on disk."""
+        found = fibro.contact_id(frame)
+        number = found[0] if found else fibro.account(frame)
+        account = await self.store.run(self.store.account_by_number, number)
+        if not account or account["clave"]:
+            if found:
+                await self._reject(number, "Fibro", ip, "Llega sin cifrar y el abonado tiene clave" if account
+                                   else "Número de abonado sin dar de alta")
+            return False
+        async with self._locks[account["id"]]:
+            now = time.time()
+            if not found:
+                await self.alive(account, now)
+                return False
+            # While it is not confirmed, the panel sends the same event again and again.
+            text, when = self._fibro_last.get(account["id"], ("", 0.0))
+            if text != found[1] or now - when > _FIBRO_REPEAT:
+                try:
+                    _, [event] = codes.contact_id(f"#{number}|{found[1]}")
+                except codes.DataError as err:
+                    event = Event("?", f"Mensaje no entendido ({err})", AVERIA)
+                await self.emit(account, event, "Fibro", ip, f"[{found[1]}]")
+            self._fibro_last[account["id"]] = (found[1], now)
+        return True
+
+    async def handle(self, frame: bytes, ip: str, port: int) -> bytes | list[tuple[str, bytes]] | None:
+        """Process one frame. Returns the reply, or None to stay silent. Fibro may have several."""
         if not self.allowed(ip):
             return None
         try:
             msg = dc09.parse(frame)
         except dc09.FrameError as err:
-            _LOGGER.debug("Mensaje descartado: %s", err)
-            return await self.capture(frame, ip, port)
+            if port != fibro.PORT:
+                _LOGGER.debug("Mensaje descartado: %s", err)
+            await self.capture(frame, ip, port)
+            return await self.fibro(frame, ip) if port == fibro.PORT else None
 
         account = await self.store.run(self.store.account_by_number, msg.account) if msg.account else None
         if not account:
@@ -253,8 +284,15 @@ class UdpReceiver(asyncio.DatagramProtocol):
 
     async def _answer(self, data: bytes, addr: tuple) -> None:
         try:
-            if reply := await self._core.handle(data, addr[0], self._port):
+            reply = await self._core.handle(data, addr[0], self._port)
+            if isinstance(reply, bytes):
                 self._transport.sendto(reply, addr)
+                return
+            for i, (name, one) in enumerate(reply or []):
+                if i:
+                    await asyncio.sleep(fibro.GAP)
+                self._transport.sendto(one, addr)
+                await self._core.capture(one, addr[0], self._port, f"sale {name}")
         except Exception:
             _LOGGER.exception("Fallo al recibir por UDP")
 

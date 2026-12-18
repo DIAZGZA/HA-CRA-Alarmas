@@ -17,7 +17,6 @@ from urllib.parse import unquote
 
 from aiohttp import WSMsgType, web
 
-from . import fibro
 from .cameras import Cameras
 from .codes import ALARMA, AVERIA, Event
 from .core import Core
@@ -161,7 +160,6 @@ class Web:
             "incidencias": await self._run(self._store.incidents),
             "desconocidos": await self._run(self._store.unknowns),
             "ajustes": self._core.settings,
-            "fibro_respuestas": fibro.NAMES,
             "ha": {"conectado": self._ha.connected, "alarmas": self._ha.panels, "camaras": self._ha.cameras},
             "telefono": self._phone.last,
         })
@@ -387,7 +385,6 @@ class Web:
         try:
             values = {"tolerancia": int(data["tolerancia"]), "conservar_dias": int(data["conservar_dias"]),
                       "captura": bool(data["captura"]), "fibro_respuestas": bool(data.get("fibro_respuestas", self._core.settings.get("fibro_respuestas"))),
-                      "fibro_respuesta": str(data.get("fibro_respuesta", self._core.settings.get("fibro_respuesta", ""))),
                       "panel_voz": str(data.get("panel_voz") or "/lovelace").strip(),
                       "moviles": [str(m).strip().removeprefix("notify.") for m in data["moviles"] if str(m).strip()]}
         except (KeyError, TypeError, ValueError):
@@ -396,10 +393,6 @@ class Web:
             raise _bad("La tolerancia va de 20 a 3600 segundos y el historial de 7 a 3650 días")
         if not _PANEL.match(values["panel_voz"]) or values["panel_voz"].startswith("//"):
             raise _bad("El panel se escribe como /lovelace o /mi-panel/telefono")
-        if values["fibro_respuesta"] not in ("", *fibro.NAMES):
-            if values["fibro_respuesta"] != self._core.settings.get("fibro_respuesta"):
-                raise _bad("Esa respuesta Fibro no existe")
-            values["fibro_respuesta"] = ""  # chosen in an older version
         if len(values["moviles"]) > 10 or not all(NOTIFY_NAME.match(m) for m in values["moviles"]):
             raise _bad("El móvil se escribe como mobile_app_nombre")
         await self._run(self._store.save_settings, values)

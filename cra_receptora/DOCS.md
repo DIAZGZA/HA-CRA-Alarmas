@@ -202,28 +202,31 @@ actions:
 
 </details>
 
-## 🧪 Escucha Fibro
+## 🧪 Fibro (en pruebas)
 
-Está en la pestaña **Comunicaciones**.
+Fibro es un protocolo cerrado. Esto es lo que se sabe hacer con una Bentel ABS-IP sin cifrar:
 
-Graba lo que una Bentel o DSC envía por Fibro al puerto 3061 UDP, para estudiarlo. No interpreta los eventos. Úsalo solo para pruebas.
+| Mensaje de la central | Estado |
+|---|---|
+| Saludo y supervisión | ✅ Se contestan bien |
+| Eventos Contact ID | ✅ Se entienden, se guardan y avisan |
+| Confirmación de los eventos | 🔎 Se está buscando: la central los repite y puede dar fallo de receptora |
+| Mensajes cifrados | ❌ No se entienden |
 
-El archivo de capturas no lleva direcciones IP, pero puede llevar el número de abonado y un identificador de la central. No lo publiques sin mirarlo.
+1. En la central, apunta la receptora a la IP de Home Assistant, puerto **3061 UDP**, protocolo Contact ID sobre Fibro, **sin encriptación** y con la supervisión activada.
+2. En la central, marca **Receptora** en los eventos que quieras recibir.
+3. Da de alta aquí al abonado con **el mismo número** que tiene en la central y sin clave de cifrado.
 
-### Probar respuestas
+### Contestar a la central
 
-Es un experimento para entender Fibro, que no está publicado. Ya se conoce la respuesta al saludo de una Bentel ABS-IP; falta confirmar lo que viene después.
+En la pestaña **Comunicaciones**, pulsa **Empezar a escuchar** y marca **Contestar a la central**. Con cada evento, la receptora prueba varias respuestas hasta dar con la buena. Entonces aparece `evento confirmado con «…»` en el registro y en las capturas.
 
-1. Activa **Empezar a escuchar** y marca **Probar respuestas**. En **Qué respuesta**, deja **Automática**.
-2. Espera unos 10 minutos. Se guardan las últimas 4000 capturas.
-3. Pulsa **Descargar capturas**. Lo que contesta la receptora va entre corchetes, como `[sale auto 10 31 cabecera]`. Lo nuevo que hace la central aparece también en el registro de la aplicación:
-   - `[tipo nuevo …]`: envía un mensaje que no había enviado antes.
-   - `[silencio de N s …]`: lleva más de 2 minutos sin enviar nada.
-   - `[reinicio …]`: vuelve a empezar la conexión desde cero.
-4. Desmarca **Probar respuestas** al acabar.
+Si la encuentras, abre un aviso en GitHub con esa línea: servirá para todos.
+
+El archivo de **Descargar capturas** no lleva direcciones IP, pero puede llevar el número de abonado y un identificador de la central. No lo publiques sin mirarlo.
 
 > [!CAUTION]
-> Si la central acepta las respuestas, **dará por entregadas las alarmas aunque aquí nadie las vea**: esta receptora todavía no las entiende ni avisa. Y si no las acepta, dará fallo de receptora y **puede negarse a armar**. Úsalo solo con una central que no esté protegiendo nada.
+> Mientras la central no reciba la confirmación correcta puede dar fallo de receptora y **negarse a armar**. No uses Fibro como única vía de aviso ni con una central que esté protegiendo algo.
 
 ## 🔒 Datos guardados
 
