@@ -299,9 +299,10 @@ def test_capture_only_when_asked(tmp_path):
 
 def fibro_hello(count: int) -> bytes:
     """Like what a Bentel ABS-IP sends while nobody answers, with an invented sender."""
-    body = (b"\x10\x30" + bytes(7) + bytes([count]) + b"\x80" + (count + 1709).to_bytes(2, "big")
-            + bytes.fromhex("000a0b0c0d0e05") + bytes.fromhex("00000000000200090272") + b"0000000000000ABCDEF01")
-    return b"\x00\x00\xff\xff\xff\x7e" + (len(body) + 3).to_bytes(2, "big") + body
+    f = bytearray(b"\x00\x00\xff\xff\xff\x7e\x00\x36\x10\x30" + bytes(6) + count.to_bytes(2, "big") + b"\x80\x00\x00"
+                  + bytes.fromhex("00020a0b0c0d0e") + bytes.fromhex("00000000000200090272") + b"00000000000020A0B0C0D")
+    f[19:21] = (sum(f[5:19]) + sum(f[21:])).to_bytes(2, "big")
+    return bytes(f)
 
 
 def test_fibro_candidates():
@@ -313,8 +314,9 @@ def test_fibro_candidates():
         reply, name, changed = tester.answer("10.0.0.9", fibro_hello(4 + n))
         assert reply and changed is None
         names.append(name)
-        if name.startswith("cabecera"):
-            assert fibro._frame(reply) and reply[:5] == hello[:5]
+        assert fibro._frame(reply) and reply[:5] == hello[:5]
+        assert int.from_bytes(reply[19:21], "big") == sum(reply[5:19]) + sum(reply[21:])
+        assert len(reply) == (59 if name.startswith("entero") else 21)
     assert len(set(names)) == len(fibro.CANDIDATES)
     # The sender stops repeating itself: the answer sent before is the one to look at.
     later = fibro_hello(4 + len(names))
@@ -329,10 +331,10 @@ def test_fibro_silence_restart_and_one_answer():
     tester = fibro.Tester(now=lambda: clock[0])
     for n, wait in enumerate((0, 3, 63, 3)):  # what it does when nobody answers well
         clock[0] += wait
-        reply, name, news = tester.answer("10.0.0.9", fibro_hello(10 + n), only="eco tipo 90 30")
-        assert name == "eco tipo 90 30" and reply[8:10] == b"\x90\x30" and news is None
+        reply, name, news = tester.answer("10.0.0.9", fibro_hello(10 + n), only="cabecera 90 30 / 80")
+        assert name == "cabecera 90 30 / 80" and reply[8:10] == b"\x90\x30" and news is None
     clock[0] += 250
-    assert tester.answer("10.0.0.9", fibro_hello(200))[2] == "silencio de 250 s tras eco tipo 90 30"
+    assert tester.answer("10.0.0.9", fibro_hello(200))[2] == "silencio de 250 s tras cabecera 90 30 / 80"
     clock[0] += 3
     assert tester.answer("10.0.0.9", fibro_hello(4))[2].startswith("reinicio tras ")
     # An unknown name goes back to all of them in turn: two were used just above.
@@ -346,9 +348,9 @@ def test_fibro_answers_only_when_asked(tmp_path):
             assert await box.core.handle(fibro_hello(4), "10.0.0.9", 3061) is None
             box.core.settings["fibro_respuestas"] = True
             assert await box.core.handle(fibro_hello(5), "10.0.0.9", 9500) is None
-            assert await box.core.handle(fibro_hello(6), "10.0.0.9", 3061) == fibro_hello(6)
+            assert await box.core.handle(fibro_hello(6), "10.0.0.9", 3061) == fibro.CANDIDATES[0][1](fibro_hello(6))
             rows = await box.store.run(box.store.captures)
-            assert [r["sentido"] for r in rows][:2] == ["sale eco", "llega"]
+            assert [r["sentido"] for r in rows][:2] == [f"sale {fibro.NAMES[0]}", "llega"]
             server = await asyncio.get_running_loop().create_datagram_endpoint(lambda: UdpReceiver(box.core, 3061), ("127.0.0.1", 0))
             got = asyncio.get_running_loop().create_future()
 
@@ -357,7 +359,7 @@ def test_fibro_answers_only_when_asked(tmp_path):
                     got.set_result(data)
             panel, _ = await asyncio.get_running_loop().create_datagram_endpoint(Panel, remote_addr=server[0].get_extra_info("sockname"))
             panel.sendto(fibro_hello(7))
-            assert await asyncio.wait_for(got, 2) == fibro_hello(7)  # a new sender starts with the echo
+            assert await asyncio.wait_for(got, 2) == fibro.CANDIDATES[0][1](fibro_hello(7))  # a new sender starts with the first
             panel.close()
             server[0].close()
     asyncio.run(go())

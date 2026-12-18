@@ -1,5 +1,11 @@
 # Cambios
 
+## 0.3.2
+
+- Arreglo: las respuestas Fibro de prueba salían con la suma de control mal, salvo la copia exacta del paquete y las que no llevaban cabecera. Ya se conoce cómo se calcula y todas salen bien.
+- 50 respuestas de prueba nuevas, que sustituyen a las 11 anteriores.
+- Se guardan las últimas 4000 capturas, en vez de 1000.
+
 ## 0.3.1
 
 - Probar respuestas Fibro: se puede elegir **una sola respuesta** para probarla sola, en vez de todas en rotación.

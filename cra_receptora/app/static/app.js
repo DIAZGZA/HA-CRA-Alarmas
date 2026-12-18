@@ -400,7 +400,7 @@ async function verComunicaciones() {
     bloque("Escucha Fibro",
       h("p", { class: "nota ojo" }, "Fibro es un protocolo cerrado y esta receptora todavía no lo entiende. Graba lo que llega al puerto 3061 por UDP, para poder estudiarlo. No lo uses para proteger nada."),
       h("label", { class: "marca" }, h("input", { type: "checkbox", checked: !!estado.ajustes.fibro_respuestas, onchange: accion((e) => api("ajustes", "PUT", { ...estado.ajustes, fibro_respuestas: e.target.checked }).then(cargar)) }),
-        " Probar respuestas (experimento): contesta a cada paquete y apunta si la central hace algo nuevo. Déjalo 10 minutos y descarga las capturas."),
+        " Probar respuestas (experimento): contesta a cada paquete y apunta si la central hace algo nuevo. Déjalo 30 minutos y descarga las capturas."),
       estado.ajustes.fibro_respuestas ? h("label", { style: "max-width:320px" }, "Qué respuesta",
         h("select", { onchange: accion((e) => api("ajustes", "PUT", { ...estado.ajustes, fibro_respuesta: e.target.value }).then(cargar)) },
           h("option", { value: "", selected: !estado.ajustes.fibro_respuesta }, "Todas, una tras otra"),

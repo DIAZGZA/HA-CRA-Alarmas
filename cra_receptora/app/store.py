@@ -75,7 +75,7 @@ DEFAULTS: dict[str, Any] = {
 ACCOUNT_FIELDS = ("numero", "nombre", "origen", "clave", "supervision", "entidades", "bentel",
                   "zonas", "usuarios", "areas", "notas", "en_prueba", *NEW_COLUMNS)
 _JSON_FIELDS = ("entidades", "zonas", "usuarios", "areas", "camaras", "contactos")
-MAX_CAPTURES = 1000
+MAX_CAPTURES = 4000
 MAX_UNKNOWN = 100
 MAX_EVENTS = 200_000
 MAX_PHOTOS = 5000

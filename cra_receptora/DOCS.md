@@ -215,8 +215,8 @@ El archivo de capturas no lleva direcciones IP, pero puede llevar el número de 
 Es un experimento para averiguar qué respuesta espera la central, porque Fibro no está publicado.
 
 1. Activa **Empezar a escuchar** y marca **Probar respuestas**.
-2. Déjalo unos 10 minutos sin tocar la central.
-3. Pulsa **Descargar capturas**. Lo que contesta la receptora va entre corchetes, como `[sale eco]`. Si la central hace algo nuevo, aparece con la respuesta enviada justo antes, y lo mismo en el registro de la aplicación:
+2. Déjalo unos 30 minutos sin tocar la central. Se guardan las últimas 4000 capturas.
+3. Pulsa **Descargar capturas**. Lo que contesta la receptora va entre corchetes, como `[sale cabecera 90 30 / 80]`. Si la central hace algo nuevo, aparece con la respuesta enviada justo antes, y lo mismo en el registro de la aplicación:
    - `[cambio tras …]`: envía un paquete distinto.
    - `[silencio de N s tras …]`: deja de insistir más de 2 minutos. Sin respuesta nunca descansa más de uno.
    - `[reinicio tras …]`: vuelve a empezar la conexión desde cero.
@@ -225,7 +225,7 @@ En **Qué respuesta** puedes elegir una sola, para comprobar si una que ha dado 
 4. Desmarca **Probar respuestas** al acabar.
 
 > [!CAUTION]
-> Mientras dura la prueba, la central sigue dando fallo de receptora. No la uses con una central que dependa de esta receptora para avisarte.
+> Mientras dura la prueba, la central sigue dando fallo de receptora. Se ha visto a un módulo IP callarse casi 5 minutos y empezar de nuevo durante la prueba, sin saber aún la causa: en ese rato también podrían fallar otros avisos que pasen por él. Hazla estando en casa. No la uses con una central que dependa de esta receptora para avisarte.
 
 ## 🔒 Datos guardados
 

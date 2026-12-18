@@ -6,8 +6,9 @@ Nobody has published the protocol. What a Bentel ABS-IP sends while nobody answe
     7e               start of the message
     00 36            length, counted from the 7e
     10 30            type?
-    00 ... 00 xx     counter (one byte, the last)
-    80 xx xx         flag and a second counter
+    00 ... xx xx     counter, in seconds
+    80               flag?
+    xx xx            checksum: sum of all the bytes from the 7e, leaving out these two
     ...              identification of the sender, in clear
 
 and it repeats it every 1 and 3 seconds: bursts of about 30 seconds and a pause of 63, for
@@ -30,34 +31,30 @@ def _frame(f: bytes) -> bool:
     return len(f) >= 21 and f[5] == 0x7E and int.from_bytes(f[6:8], "big") == len(f) - 5
 
 
-def _short(f: bytes, kind: bytes | None = None, flag: int | None = None) -> bytes:
-    """Only the header of what came in, with its counters."""
-    head = bytearray(f[5:21])
-    if kind:
-        head[3:5] = kind
-    if flag is not None:
-        head[13] = flag
-    head[1:3] = len(head).to_bytes(2, "big")
-    return f[:5] + bytes(head)
+def checksum(f: bytes) -> int:
+    return (sum(f[5:19]) + sum(f[21:])) & 0xFFFF
 
 
-def _echo(f: bytes, kind: bytes) -> bytes:
-    return f[:8] + kind + f[10:]
+def _reply(f: bytes, kind: bytes, flag: int, body: bytes) -> bytes:
+    """The header of what came in with another type and flag, with its length and checksum right."""
+    out = bytearray(f[:21] + body)
+    out[6:8] = (len(out) - 5).to_bytes(2, "big")
+    out[8:10] = kind
+    out[18] = flag
+    out[19:21] = checksum(out).to_bytes(2, "big")
+    return bytes(out)
 
 
-CANDIDATES = [
-    ("eco", lambda f: f),
-    ("eco tipo 10 31", lambda f: _echo(f, b"\x10\x31")),
-    ("eco tipo 11 30", lambda f: _echo(f, b"\x11\x30")),
-    ("eco tipo 90 30", lambda f: _echo(f, b"\x90\x30")),
-    ("eco tipo 20 30", lambda f: _echo(f, b"\x20\x30")),
-    ("cabecera", lambda f: _short(f)),
-    ("cabecera sin 80", lambda f: _short(f, flag=0x00)),
-    ("cabecera 40", lambda f: _short(f, flag=0x40)),
-    ("cabecera tipo 10 31", lambda f: _short(f, kind=b"\x10\x31")),
-    ("ACK 06", lambda f: b"\x06"),
-    ("abonado + 06", lambda f: f[:5] + b"\x06"),
-]
+def _candidates():
+    kinds = [bytes.fromhex(k) for k in ("1030", "1031", "1130", "9030", "2030", "10b0", "1006", "1000", "1020", "1040")]
+    for whole, flags in ((False, (0x80, 0x00, 0x40)), (True, (0x80, 0x00))):
+        for flag in flags:
+            for kind in kinds:
+                name = f"{'entero' if whole else 'cabecera'} {kind.hex(' ')} / {flag:02x}"
+                yield name, lambda f, k=kind, g=flag, w=whole: _reply(f, k, g, f[21:] if w else b"")
+
+
+CANDIDATES = list(_candidates())
 
 
 def shape(f: bytes) -> bytes:
