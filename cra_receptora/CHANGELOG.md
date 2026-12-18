@@ -1,5 +1,11 @@
 # Cambios
 
+## 0.3.3
+
+- Fibro: **encontrada la respuesta al saludo**. Una Bentel ABS-IP deja de repetirlo y pasa al mensaje siguiente.
+- Probar respuestas sigue ahora la conversación: contesta a cada mensaje según la regla descubierta y, si la central repite uno posterior al saludo, prueba otras formas de la misma respuesta. Se puede seguir eligiendo una sola.
+- Avisa una sola vez por cada tipo de mensaje nuevo.
+
 ## 0.3.2
 
 - Arreglo: las respuestas Fibro de prueba salían con la suma de control mal, salvo la copia exacta del paquete y las que no llevaban cabecera. Ya se conoce cómo se calcula y todas salen bien.

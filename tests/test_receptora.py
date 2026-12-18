@@ -305,25 +305,40 @@ def fibro_hello(count: int) -> bytes:
     return bytes(f)
 
 
+def fibro_next(count: int, seq: int = 1) -> bytes:
+    """The message after the greeting is accepted."""
+    f = bytearray(fibro_hello(count))
+    f[9], f[13], f[18] = 0x40, seq, 0x05
+    f[19:21] = fibro.checksum(f).to_bytes(2, "big")
+    return bytes(f)
+
+
 def test_fibro_candidates():
     hello = fibro_hello(4)
-    assert len(hello) == 59 and fibro._frame(hello)
-    tester = fibro.Tester()
-    names = []
-    for n in range(len(fibro.CANDIDATES)):
-        reply, name, changed = tester.answer("10.0.0.9", fibro_hello(4 + n))
-        assert reply and changed is None
-        names.append(name)
+    assert len(hello) == 59 and len(set(fibro.NAMES)) == len(fibro.NAMES)
+    for name, build in fibro.CANDIDATES:
+        reply = build(hello)
         assert fibro._frame(reply) and reply[:5] == hello[:5]
         assert int.from_bytes(reply[19:21], "big") == sum(reply[5:19]) + sum(reply[21:])
         assert len(reply) == (59 if name.startswith("entero") else 21)
-    assert len(set(names)) == len(fibro.CANDIDATES)
-    # The sender stops repeating itself: the answer sent before is the one to look at.
-    later = fibro_hello(4 + len(names))
-    _, _, changed = tester.answer("10.0.0.9", later[:20] + b"\x99" + later[21:])
-    assert changed is None  # only a counter, going up
-    _, _, changed = tester.answer("10.0.0.9", b"\x00\x00\xff\xff\xff\x7e\x00\x05\x20\x31")
-    assert changed == f"cambio tras {names[0]}"
+
+
+def test_fibro_follows_the_conversation():
+    tester = fibro.Tester()
+    for n in range(3):  # the greeting always gets the answer that is known to work
+        reply, _, news = tester.answer("10.0.0.9", fibro_hello(0x44B + n))
+        assert news is None and reply == dict(fibro.CANDIDATES)["cabecera 10 31 / 80"](fibro_hello(0x44B + n))
+    # What was really sent when the panel accepted it.
+    assert tester.answer("x", fibro_hello(0x44B))[0].hex(" ") == (
+        "00 00 ff ff ff 7e 00 10 10 31 00 00 00 00 00 00 04 4b 80 01 9e")
+    reply, name, news = tester.answer("10.0.0.9", fibro_next(0x44E))
+    assert news == "tipo nuevo 10 40 tras auto 10 31 cabecera"
+    assert reply[8:19].hex(" ") == "10 41 00 00 00 01 00 00 04 4e 05" and len(reply) == 21
+    names = [name] + [tester.answer("10.0.0.9", fibro_next(0x44F + n))[1] for n in range(3)]
+    assert len(set(names)) == 3 and names[3] == names[0]  # it repeats: other forms
+    assert tester.answer("10.0.0.9", fibro_next(0x460, seq=2))[1] == names[0]  # another message
+    assert tester.answer("10.0.0.9", reply)[0] is None  # never answer an answer
+    assert tester.answer("10.0.0.9", b"garbage")[0] is None
 
 
 def test_fibro_silence_restart_and_one_answer():
@@ -337,8 +352,6 @@ def test_fibro_silence_restart_and_one_answer():
     assert tester.answer("10.0.0.9", fibro_hello(200))[2] == "silencio de 250 s tras cabecera 90 30 / 80"
     clock[0] += 3
     assert tester.answer("10.0.0.9", fibro_hello(4))[2].startswith("reinicio tras ")
-    # An unknown name goes back to all of them in turn: two were used just above.
-    assert tester.answer("10.0.0.9", fibro_hello(5), only="no existe")[1] == fibro.NAMES[2]
 
 
 def test_fibro_answers_only_when_asked(tmp_path):
@@ -348,9 +361,9 @@ def test_fibro_answers_only_when_asked(tmp_path):
             assert await box.core.handle(fibro_hello(4), "10.0.0.9", 3061) is None
             box.core.settings["fibro_respuestas"] = True
             assert await box.core.handle(fibro_hello(5), "10.0.0.9", 9500) is None
-            assert await box.core.handle(fibro_hello(6), "10.0.0.9", 3061) == fibro.CANDIDATES[0][1](fibro_hello(6))
+            assert await box.core.handle(fibro_hello(6), "10.0.0.9", 3061) == fibro._next(fibro_hello(6), 0)[0]
             rows = await box.store.run(box.store.captures)
-            assert [r["sentido"] for r in rows][:2] == [f"sale {fibro.NAMES[0]}", "llega"]
+            assert [r["sentido"] for r in rows][:2] == ["sale auto 10 31 cabecera", "llega"]
             server = await asyncio.get_running_loop().create_datagram_endpoint(lambda: UdpReceiver(box.core, 3061), ("127.0.0.1", 0))
             got = asyncio.get_running_loop().create_future()
 
@@ -359,7 +372,7 @@ def test_fibro_answers_only_when_asked(tmp_path):
                     got.set_result(data)
             panel, _ = await asyncio.get_running_loop().create_datagram_endpoint(Panel, remote_addr=server[0].get_extra_info("sockname"))
             panel.sendto(fibro_hello(7))
-            assert await asyncio.wait_for(got, 2) == fibro.CANDIDATES[0][1](fibro_hello(7))  # a new sender starts with the first
+            assert await asyncio.wait_for(got, 2) == fibro._next(fibro_hello(7), 0)[0]
             panel.close()
             server[0].close()
     asyncio.run(go())

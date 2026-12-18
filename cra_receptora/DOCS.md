@@ -206,26 +206,24 @@ actions:
 
 Está en la pestaña **Comunicaciones**.
 
-Graba lo que una Bentel o DSC envía por Fibro al puerto 3061 UDP, para estudiarlo. No lo interpreta ni contesta, así que la central dará fallo de receptora. Úsalo solo para pruebas.
+Graba lo que una Bentel o DSC envía por Fibro al puerto 3061 UDP, para estudiarlo. No interpreta los eventos. Úsalo solo para pruebas.
 
 El archivo de capturas no lleva direcciones IP, pero puede llevar el número de abonado y un identificador de la central. No lo publiques sin mirarlo.
 
 ### Probar respuestas
 
-Es un experimento para averiguar qué respuesta espera la central, porque Fibro no está publicado.
+Es un experimento para entender Fibro, que no está publicado. Ya se conoce la respuesta al saludo de una Bentel ABS-IP; falta confirmar lo que viene después.
 
-1. Activa **Empezar a escuchar** y marca **Probar respuestas**.
-2. Déjalo unos 30 minutos sin tocar la central. Se guardan las últimas 4000 capturas.
-3. Pulsa **Descargar capturas**. Lo que contesta la receptora va entre corchetes, como `[sale cabecera 90 30 / 80]`. Si la central hace algo nuevo, aparece con la respuesta enviada justo antes, y lo mismo en el registro de la aplicación:
-   - `[cambio tras …]`: envía un paquete distinto.
-   - `[silencio de N s tras …]`: deja de insistir más de 2 minutos. Sin respuesta nunca descansa más de uno.
-   - `[reinicio tras …]`: vuelve a empezar la conexión desde cero.
-
-En **Qué respuesta** puedes elegir una sola, para comprobar si una que ha dado señales lo hace siempre.
+1. Activa **Empezar a escuchar** y marca **Probar respuestas**. En **Qué respuesta**, deja **Automática**.
+2. Espera unos 10 minutos. Se guardan las últimas 4000 capturas.
+3. Pulsa **Descargar capturas**. Lo que contesta la receptora va entre corchetes, como `[sale auto 10 31 cabecera]`. Lo nuevo que hace la central aparece también en el registro de la aplicación:
+   - `[tipo nuevo …]`: envía un mensaje que no había enviado antes.
+   - `[silencio de N s …]`: lleva más de 2 minutos sin enviar nada.
+   - `[reinicio …]`: vuelve a empezar la conexión desde cero.
 4. Desmarca **Probar respuestas** al acabar.
 
 > [!CAUTION]
-> Mientras dura la prueba, la central sigue dando fallo de receptora. Se ha visto a un módulo IP callarse casi 5 minutos y empezar de nuevo durante la prueba, sin saber aún la causa: en ese rato también podrían fallar otros avisos que pasen por él. Hazla estando en casa. No la uses con una central que dependa de esta receptora para avisarte.
+> Si la central acepta las respuestas, **dará por entregadas las alarmas aunque aquí nadie las vea**: esta receptora todavía no las entiende ni avisa. Y si no las acepta, dará fallo de receptora y **puede negarse a armar**. Úsalo solo con una central que no esté protegiendo nada.
 
 ## 🔒 Datos guardados
 
