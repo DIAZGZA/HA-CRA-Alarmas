@@ -16,10 +16,12 @@ Nobody has published the protocol. A message:
     10 30   greeting, repeated for ever until it gets 10 31
     10 40   seen after some greetings, gets 10 41
     10 32   supervision, gets 10 33
-    11 18   event. The answer is NOT known: the panel sends it four times and gives up
+    11 18   event. 10 31 only says that the packet got here: the number goes up, but five
+            seconds later the same event comes again, four times in all. What says that the
+            event has been noted is NOT known.
 
-The answers known are the header alone with the type plus one. For the events, Tester looks
-for the right one: it sends a few forms each time and sees whether the number goes up.
+The answers known are the header alone. For the events, Tester looks for the right one: with
+each copy it tries another set of answers, and sees whether the panel stops repeating it.
 """
 
 from __future__ import annotations
@@ -27,11 +29,12 @@ from __future__ import annotations
 PORT = 3061
 GREETING, EVENT = b"\x10\x30", b"\x11\x18"
 KNOWN = (GREETING, b"\x10\x40", b"\x10\x32")
-BATCH = 4  # forms tried for each copy of an event
-GAP = 0.8  # seconds between them: the panel repeats the event every five
+GAP = 0.6  # seconds between the answers to one message: the panel repeats an event every five
+COPIES = 4  # times that the panel sends an event before giving up
+_FOLLOWERS = 6
+_SAME = 8  # seconds: a copy that comes later than this is another event
 _HEADER = 21
 _SENDER = 59
-_GIVE_UP = 3  # copies of an event after which a form that used to work is no longer trusted
 
 
 def checksum(f: bytes) -> int:
@@ -70,71 +73,107 @@ def build(f: bytes, kind: bytes, flag: int | None = None, body: bytes = b"") -> 
     return bytes(out)
 
 
-def _forms() -> dict:
-    def form(kind: str, flag=None, start=_HEADER, end=_HEADER):
-        return lambda f: build(f, bytes.fromhex(kind), flag, f[start:end])
+def _forms() -> tuple[dict, list[tuple[str, ...]]]:
+    def form(kind: str, flag=None, start=_HEADER, end=_HEADER, body: str = "", number=None):
+        def make(f: bytes) -> bytes:
+            if number is not None:
+                f = f[:10] + number(int.from_bytes(f[10:14], "big")).to_bytes(4, "big") + f[14:]
+            return build(f, bytes.fromhex(kind), flag, f[start:end] + bytes.fromhex(body))
+        return make
 
-    # 11 19 alone, the obvious one, was tried with a real panel and does not work.
-    forms = {
-        "11 19 entero": form("1119", end=None), "11 19 con equipo": form("1119", end=_SENDER),
-        "11 18": form("1118"), "10 19": form("1019"),
-        "10 31": form("1031"), "10 33": form("1033"), "10 41": form("1041"),
-        "11 19 con evento": form("1119", start=_SENDER, end=None),
+    received = {"10 31": form("1031")}
+    # After 10 31, when the packet is already accepted.
+    after = {
+        "11 19": form("1119"), "11 19 + 06": form("1119", body="06"), "11 18 + 06": form("1118", body="06"),
+        "11 06": form("1106"), "11 18": form("1118"), "11 19 entero": form("1119", end=None),
+        "11 18 entero": form("1118", end=None), "11 18 con evento": form("1118", start=_SENDER, end=None),
+        "11 19 con equipo": form("1119", end=_SENDER), "10 19": form("1019"), "11 31": form("1131"),
+        "10 06": form("1006"),
+        "11 19 numero 0": form("1119", number=lambda n: 0), "11 19 numero 1": form("1119", number=lambda n: 1),
+        "11 19 numero +1": form("1119", number=lambda n: n + 1),
+        "11 18 + 06 numero 0": form("1118", body="06", number=lambda n: 0),
+        "11 18 + 06 numero 1": form("1118", body="06", number=lambda n: 1),
+        "11 18 + 06 numero +1": form("1118", body="06", number=lambda n: n + 1),
+        "11 19 / 00": form("1119", 0x00), "11 19 / 80": form("1119", 0x80), "11 19 / 04": form("1119", 0x04),
+        "11 19 / 05": form("1119", 0x05), "11 19 / cambiado": lambda f: build(f, b"\x11\x19", f[18] ^ 0x20),
+        "11 06 entero": form("1106", end=None),
+        "11 19 + 00": form("1119", body="00"), "11 19 + 01": form("1119", body="01"),
+        "11 18 + 00": form("1118", body="00"), "11 18 + 01": form("1118", body="01"),
     }
-    forms |= {f"11 19 / {flag:02x}": form("1119", flag) for flag in (0x80, 0x00, 0x05, 0x04)}
-    forms["11 19 / cambiado"] = lambda f: build(f, b"\x11\x19", f[18] ^ 0x20)
-    forms["11 18 entero"] = form("1118", end=None)
-    forms |= {f"{k[:2]} {k[2:]}": form(k) for k in (
-        "1018", "1218", "1219", "1198", "1199", "9118", "9119", "1106", "1121", "1158", "111a", "1130", "1131", "1100")}
-    return forms
+    after |= {f"{k[:2]} {k[2:]}": form(k) for k in (
+        "1130", "1133", "1141", "1018", "111a", "1198", "1199", "9118", "9119", "1218", "1219", "1100", "1101", "1111")}
+    # Instead of 10 31: one answer that could say both things.
+    alone = {
+        "10 31 + 06": form("1031", body="06"), "10 31 con evento": form("1031", start=_SENDER, end=None),
+        "10 31 entero": form("1031", end=None), "10 31 con equipo": form("1031", end=_SENDER),
+        "10 31 / 00": form("1031", 0x00), "10 31 / 80": form("1031", 0x80), "10 31 / 05": form("1031", 0x05),
+        "10 31 / cambiado": lambda f: build(f, b"\x10\x31", f[18] ^ 0x20),
+    }
+    names = list(after)
+    sets = [("10 31", *names[i:i + _FOLLOWERS]) for i in range(0, len(names), _FOLLOWERS)]
+    # First the likely ones of each kind.
+    sets[1:1] = [(name,) for name in list(alone)[:2]]
+    return received | after | alone, sets + [(name,) for name in list(alone)[2:]]
 
 
-FORMS = _forms()
+FORMS, SETS = _forms()
 
 
 class _Search:
     """What is known about the answer to the events of one panel."""
 
     def __init__(self) -> None:
-        self.pool = list(FORMS)
-        self.batch: list[str] = []
-        self.number = 0
-        self.found = ""
-        self.misses = 0
-        self.narrow = False
+        self.pool = list(SETS)
+        self.rest: list[tuple[str, ...]] = []  # to go back to, if what seemed right was not
+        self.sent: tuple[str, ...] = ()
+        self.event = b""
+        self.when = 0.0
+        self.copies = 0
+        self.good = 0
 
-    def judge(self, number: int, kind: bytes) -> str | None:
-        """Any later message tells whether the last answers were right. Returns news."""
-        batch, self.batch = self.batch, []
-        if not batch or kind == GREETING:
+    def _worked(self) -> str | None:
+        sent, self.sent = self.sent, ()
+        if len(sent) > 2:
+            self.rest = [s for s in self.pool if s != sent]
+            self.pool = [(sent[0], name) for name in sent[1:]]
+            return "la central ha dejado de repetir el evento. Es una de estas: " + ", ".join(sent[1:])
+        self.rest = self.rest or [s for s in self.pool if s != sent]
+        self.pool, self.good = [sent], self.good + 1
+        if self.good > 2:
             return None
-        if number == self.number + 1:
-            self.misses = 0
-            if self.found:
-                return None
-            self.pool, self.narrow = batch, True
-            if len(batch) == 1:
-                self.found = batch[0]
-                return f"evento confirmado con «{self.found}»"
-            return "evento confirmado con una de estas: " + ", ".join(batch)
-        # A supervision may arrive before the whole batch has gone out: it rules nothing out.
-        if number == self.number and kind == EVENT:
-            if self.found:
-                self.misses += 1
-                if self.misses < _GIVE_UP:
-                    return None
-                self.found, self.misses = "", 0
-                self.pool = []
-            self.pool = [name for name in self.pool if name not in batch]
-            if not self.pool:
-                self.pool, self.narrow = list(FORMS), False
-                return "ninguna respuesta ha servido: se empieza otra vez"
+        return f"evento {'confirmado' if self.good == 2 else 'que parece confirmado'} con «{' y '.join(sent)}»"
+
+    def _failed(self) -> str | None:
+        self.good = 0
+        self.pool = [s for s in self.pool if s != self.sent]
+        self.sent = ()
+        if not self.pool and self.rest:
+            self.pool, self.rest = self.rest, []
+            return "era una coincidencia: sigue la búsqueda"
+        if not self.pool:
+            self.pool = list(SETS)
+            return "ninguna respuesta ha servido: se empieza otra vez"
         return None
 
-    def next(self, number: int) -> list[str]:
-        self.number = number
-        self.batch = [self.found] if self.found else self.pool[:1 if self.narrow else BATCH]
-        return self.batch
+    def quiet(self, now: float) -> str | None:
+        """Any message, when enough time has gone by: the event is not being repeated."""
+        if not self.sent or now - self.when <= _SAME:
+            return None
+        if self.copies < COPIES:
+            return self._worked()
+        self.sent = ()  # it was the last copy: there is no way to know
+        return None
+
+    def next(self, event: bytes, now: float) -> tuple[tuple[str, ...], str | None]:
+        news = None
+        if event == self.event and now - self.when <= _SAME:
+            self.copies += 1
+            if self.sent:
+                news = self._failed()
+        else:
+            self.copies = 1
+        self.event, self.when, self.sent = event, now, self.pool[0]
+        return self.sent, news
 
 
 class Tester:
@@ -142,7 +181,7 @@ class Tester:
         self._kinds: dict[str, set[str]] = {}
         self._search: dict[str, _Search] = {}
 
-    def answer(self, ip: str, f: bytes, stored: bool) -> tuple[list[tuple[str, bytes]], list[str]]:
+    def answer(self, ip: str, f: bytes, stored: bool, now: float) -> tuple[list[tuple[str, bytes]], list[str]]:
         """Returns the replies, with their names, and what is new. An event that was not
         stored gets no answer: the panel must know that nobody has seen it."""
         kind = f[8:10] if valid(f) else b""
@@ -157,12 +196,12 @@ class Tester:
         if len(self._search) > 50:
             self._search.clear()
         search = self._search.setdefault(ip, _Search())
-        number = int.from_bytes(f[10:14], "big")
-        if found := search.judge(number, kind):
+        if found := search.quiet(now):
             news.append(found)
         if kind in KNOWN:
             reply = bytes((kind[0], kind[1] + 1))
             return [(reply.hex(" "), build(f, reply))], news
         if kind == EVENT and stored:
-            return [(form, FORMS[form](f)) for form in search.next(number)], news
+            names, found = search.next(f[_SENDER:], now)
+            return [(n, FORMS[n](f)) for n in names], news + ([found] if found else [])
         return [], news

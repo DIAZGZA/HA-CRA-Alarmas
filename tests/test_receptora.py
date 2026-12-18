@@ -317,27 +317,33 @@ OPENED = cid("123418140001001")
 
 
 class FibroPanel:
-    """Goes on to the next event only when it gets one exact form of answer."""
+    """Like the real one: 10 31 only accepts the packet. The event comes again every five
+    seconds, four times, until it gets the exact form that this panel wants."""
 
     def __init__(self, accepts: str):
-        self.accepts, self.number, self.count = accepts, 0, 0
+        self.accepts, self.tester = accepts, fibro.Tester()
+        self.number = self.count = 0
+        self.now, self.news = 1000.0, []
 
-    async def send(self, core, kind, event="", flag=0x21):
+    def send(self, kind, event="", flag=0x21):
         self.count += 1
-        core._buckets.clear()  # years of signals in a second
         f = fibro_msg(kind, self.number, self.count, flag, event)
-        replies = await core.handle(f, "10.0.0.9", 3061)
-        good = fibro.FORMS[self.accepts](f) if event else fibro.build(f, bytes((f[8], f[9] + 1)))
-        if any(data == good for _, data in replies):
-            self.number += 1
-            return True
-        return False
+        replies, news = self.tester.answer("10.0.0.9", f, True, self.now)
+        self.news += news
+        assert len(replies) * fibro.GAP < 5 and all(fibro.valid(data) for _, data in replies)
+        data = [data for _, data in replies]
+        self.number += any(d[8:10] == b"\x10\x31" or d[9] == f[9] + 1 for d in data)
+        return bool(event) and fibro.FORMS[self.accepts](f) in data
 
-    async def event(self, core, text):
-        for turn in range(4):
-            if await self.send(core, "1118", text, 0x21 if turn % 2 else 0x01):
-                return turn + 1
-        return 0
+    def event(self, text):
+        for turn in range(fibro.COPIES):
+            if self.send("1118", text, 0x21 if turn % 2 else 0x01):
+                break
+            self.now += 5
+        self.now += 60
+        self.send("1032", flag=4)
+        self.now += 60
+        return turn + 1
 
 
 def test_fibro_messages():
@@ -352,34 +358,33 @@ def test_fibro_messages():
     assert fibro.build(fibro_msg(count=0x44B), b"\x10\x31")[5:].hex(" ") == "7e 00 10 10 31 00 00 00 00 00 00 04 4b 80 01 9e"
 
 
-@pytest.mark.parametrize("right", list(fibro.FORMS))
-def test_fibro_finds_the_answer(tmp_path, right):
-    async def go():
-        async with Box(tmp_path) as box:
-            box.core.settings.update(captura=True, fibro_respuestas=True)
-            panel = FibroPanel(right)
-            assert await panel.send(box.core, "1030")
-            for n in range(40):
-                await panel.event(box.core, ARMED if n % 2 else OPENED)
-                await panel.send(box.core, "1032")
-            assert await panel.event(box.core, ARMED) == 1 and await panel.event(box.core, OPENED) == 1
-            search = box.core._fibro._search["10.0.0.9"]
-            assert fibro.FORMS[search.found](fibro_msg("1118", event=ARMED)) == fibro.FORMS[right](fibro_msg("1118", event=ARMED))
-    asyncio.run(go())
+@pytest.mark.parametrize("right", [n for n in fibro.FORMS if n != "10 31"])
+def test_fibro_finds_the_answer(right):
+    panel = FibroPanel(right)
+    panel.send("1030")
+    for n in range(30):
+        panel.event(ARMED if n % 2 else OPENED)
+    assert panel.event(ARMED) == panel.event(OPENED) == 1
+    assert any(f"evento confirmado con «{right}»" in x or f"evento confirmado con «10 31 y {right}»" in x for x in panel.news)
 
 
-def test_fibro_forgets_an_answer_that_stops_working(tmp_path):
-    async def go():
-        async with Box(tmp_path) as box:
-            box.core.settings.update(captura=True, fibro_respuestas=True)
-            panel = FibroPanel("10 31")
-            for n in range(30):
-                await panel.event(box.core, ARMED if n % 2 else OPENED)
-            panel.accepts = "91 19"
-            for n in range(40):
-                await panel.event(box.core, ARMED if n % 2 else OPENED)
-            assert await panel.event(box.core, ARMED) == 1
-    asyncio.run(go())
+def test_fibro_is_not_fooled_by_an_event_cut_short():
+    panel = FibroPanel("11 1a")
+    panel.send("1118", ARMED)  # the owner disarms and the panel drops the event
+    panel.now += 60
+    for n in range(40):
+        panel.event(ARMED if n % 2 else OPENED)
+    assert panel.event(ARMED) == 1 and any("coincidencia" in x for x in panel.news)
+
+
+def test_fibro_forgets_an_answer_that_stops_working():
+    panel = FibroPanel("11 06")
+    for n in range(10):
+        panel.event(ARMED if n % 2 else OPENED)
+    panel.accepts = "91 19"
+    for n in range(40):
+        panel.event(ARMED if n % 2 else OPENED)
+    assert panel.event(ARMED) == 1
 
 
 def test_fibro_events_are_stored_once_and_only_then_answered(tmp_path):
@@ -427,11 +432,11 @@ def test_fibro_network(tmp_path):
             panel.sendto(fibro_msg())
             assert (await asyncio.wait_for(got.get(), 2))[8:10] == b"\x10\x31"
             panel.sendto(fibro_msg("1118", 1, event=ARMED))
-            replies = [await asyncio.wait_for(got.get(), 2) for _ in range(fibro.BATCH)]
-            assert len(set(replies)) == fibro.BATCH
+            replies = [await asyncio.wait_for(got.get(), 2) for _ in range(len(fibro.SETS[0]))]
+            assert len(set(replies)) == len(replies)
             await asyncio.sleep(0.1)
             kinds = [r["sentido"] for r in await box.store.run(box.store.captures)]
-            assert "sale 10 31" in kinds and sum(k.startswith("sale") for k in kinds) == fibro.BATCH + 1
+            assert "sale 10 31" in kinds and sum(k.startswith("sale") for k in kinds) == len(replies) + 1
             panel.close()
             server.close()
     asyncio.run(go())

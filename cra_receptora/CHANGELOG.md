@@ -1,5 +1,12 @@
 # Cambios
 
+## 0.4.1
+
+- Fibro: descubierto que la confirmación de un evento tiene **dos partes**. La primera, «el paquete ha llegado», es `10 31` y ya funciona. Falta la segunda, «el evento está anotado».
+- Fibro: con cada evento se envía siempre la primera parte y se buscan detrás las formas posibles de la segunda.
+- Arreglo: la 0.4.0 daba por confirmado un evento cuando solo se había aceptado el paquete, y la central seguía repitiéndolo.
+- Una respuesta solo se da por buena cuando la central deja de repetir **dos eventos** seguidos.
+
 ## 0.4.0
 
 - Fibro: **la receptora ya entiende los eventos** Contact ID que llegan sin cifrar. Armados, desarmados, alarmas y averías salen en el Monitor con su partición, zona y usuario, y las alarmas abren incidencia y avisan como las demás.

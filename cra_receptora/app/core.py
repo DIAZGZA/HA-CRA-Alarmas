@@ -82,7 +82,7 @@ class Core:
         stored = fibro.valid(frame) and await self._fibro_signal(frame, ip)
         if not (self.settings.get("captura") and self.settings.get("fibro_respuestas")):
             return []
-        replies, news = self._fibro.answer(ip, frame, stored)
+        replies, news = self._fibro.answer(ip, frame, stored, time.monotonic())
         for text in news:
             _LOGGER.warning("Fibro: %s", text)
             await self.capture(b"", ip, fibro.PORT, text)
