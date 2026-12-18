@@ -15,7 +15,7 @@ from .store import Store
 
 _LOGGER = logging.getLogger("cra")
 _REPEAT_WINDOW = 60  # a panel that missed our reply sends the same thing again
-_FIBRO_REPEAT = 30  # seconds: longer than the pause between two copies of an event
+_FIBRO_REPEAT = 45  # seconds: a panel without confirmation starts again some 30 seconds later
 _REMEMBER = 900
 _PER_IP = 20  # signals per second from one address
 _MAX_IPS = 2000

@@ -1,5 +1,10 @@
 # Cambios
 
+## 0.4.2
+
+- Arreglo: un evento Fibro que la central vuelve a mandar pasados 30 segundos ya no sale dos veces en el Monitor.
+- Documentación: resultado de las pruebas con una central real. Los eventos llegan y se leen bien, pero ninguna de las 50 respuestas confirma el evento, y por eso llegan con minutos de retraso.
+
 ## 0.4.1
 
 - Fibro: descubierto que la confirmación de un evento tiene **dos partes**. La primera, «el paquete ha llegado», es `10 31` y ya funciona. Falta la segunda, «el evento está anotado».

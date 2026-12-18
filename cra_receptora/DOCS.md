@@ -213,6 +213,8 @@ Fibro es un protocolo cerrado. Esto es lo que se sabe hacer con una Bentel ABS-I
 | Confirmación de los eventos | 🔎 A medias: la central sabe que el paquete ha llegado, pero repite el evento y puede dar fallo de receptora |
 | Mensajes cifrados | ❌ No se entienden |
 
+Con una central real, **ninguna de las 50 respuestas que prueba la receptora ha confirmado el evento**. Mientras tanto la central repite cada evento y hace esperar a los demás: pueden llegar con **varios minutos de retraso**. Sirve para ver los eventos, no para vigilar una casa.
+
 1. En la central, apunta la receptora a la IP de Home Assistant, puerto **3061 UDP**, protocolo Contact ID sobre Fibro, **sin encriptación** y con la supervisión activada.
 2. En la central, marca **Receptora** en los eventos que quieras recibir.
 3. Solo para las pruebas, desactiva en la central las opciones de **cancelar eventos del receptor** al desarmar: borran los eventos que están esperando confirmación.
