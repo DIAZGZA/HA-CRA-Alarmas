@@ -724,3 +724,22 @@ def test_camera_down(tmp_path):
             await ha._watch_cameras()
             assert (await box.events())[0]["texto"] == "Cámara recuperada"
     asyncio.run(go())
+
+
+def test_a_valid_code_in_a_bentel_is_not_a_disarm(tmp_path):
+    from app.ha import HomeAssistant
+
+    async def go():
+        async with Box(tmp_path, origen="ha", entidades=["alarm_control_panel.casa"], bentel=1) as box:
+            ha = HomeAssistant(box.core)
+            ha._last["alarm_control_panel.casa"] = "armed_away"
+            for who in ("Panel", "Panel", "Ana"):
+                await ha._bentel({"event_type": 3, "text": f" Cod. Valido - APP - {who} ", "who_text": who})
+            assert [(e["categoria"], e["usuario"]) for e in await box.events()] in (
+                [("info", "Panel"), ("info", "Ana")], [("info", "Ana"), ("info", "Panel")])
+            assert (await box.store.run(box.store.account, box.id))["armado"] == "armado"
+            ha._last["alarm_control_panel.casa"] = "disarmed"
+            await ha._bentel({"event_type": 254, "text": " DESARMADO Ana ", "who_text": "Ana"})
+            assert "desarmado" in [e["categoria"] for e in await box.events()]
+            assert (await box.store.run(box.store.account, box.id))["armado"] == "desarmado"
+    asyncio.run(go())

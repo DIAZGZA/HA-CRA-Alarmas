@@ -21,6 +21,8 @@ _STATES = {
     "armed_vacation": "Armado vacaciones", "armed_custom_bypass": "Armado con zonas anuladas",
 }
 _BENTEL_EVENT = "bentel_absoluta_event"
+_BENTEL_DISARM = re.compile("desarm|disarm|disinser|désarm", re.I)
+_ACCESS_AGAIN = 1800  # seconds: Home Assistant itself enters the panel every few minutes to read it
 _CAMERA_GONE = 300  # seconds before saying that a camera is down
 _MAX_PHOTO = 4 * 1024 * 1024
 _PHOTO_KINDS = {"image/jpeg": "jpg", "image/jpg": "jpg", "image/png": "png", "image/webp": "webp"}
@@ -49,6 +51,7 @@ class HomeAssistant:
         self._camera_gone: dict[str, float] = {}
         self._last: dict[str, str] = {}
         self._bentel_alarm: dict[int, float] = {}
+        self._bentel_access: dict[tuple[int, str], float] = {}
         self._tasks: set[asyncio.Task] = set()
         core.listeners.append(self._on_core)
 
@@ -237,6 +240,13 @@ class HomeAssistant:
                 event = Event("0", "Alarma", ALARMA, area=area, name=who)
             elif kind == 255:
                 event = Event("255", "Armado", ARMADO, area=area, user=who)
+            elif kind == 3 and not _BENTEL_DISARM.search(data.get("text") or ""):
+                # "Valid code": somebody got in. It says nothing about the alarm.
+                mark, now = (account["id"], who), time.monotonic()
+                last, self._bentel_access[mark] = self._bentel_access.get(mark), now
+                if last is not None and now - last < _ACCESS_AGAIN:
+                    continue
+                event = Event("3", "Acceso de usuario", INFO, area=area, user=who)
             elif kind in (3, 254):
                 event = Event(str(kind), "Desarmado", DESARMADO, area=area, user=who)
             else:

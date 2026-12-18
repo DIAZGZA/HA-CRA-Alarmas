@@ -1,5 +1,11 @@
 # Cambios
 
+## 0.4.3
+
+- Bentel Absoluta: **un código válido ya no se apunta como desarmado**. Sale como «Acceso de usuario» y no cambia el estado de la alarma.
+- Los accesos seguidos de la misma persona se apuntan una sola vez, porque Home Assistant entra en la central cada pocos minutos para leerla.
+- Conviene actualizar también la integración [ha-bentel-absoluta](https://github.com/DIAZGZA/ha-bentel-absoluta) a la 0.3.1.
+
 ## 0.4.2
 
 - Arreglo: un evento Fibro que la central vuelve a mandar pasados 30 segundos ya no sale dos veces en el Monitor.
