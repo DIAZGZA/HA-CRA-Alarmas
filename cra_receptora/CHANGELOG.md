@@ -1,5 +1,10 @@
 # Cambios
 
+## 0.3.0
+
+- Escucha Fibro: nueva casilla **Probar respuestas** (experimento). Contesta a cada paquete de la central con una respuesta distinta, la apunta en las capturas y avisa si la central cambia lo que envía. Sirve para averiguar qué respuesta espera una central Bentel o DSC.
+- El archivo de capturas marca lo que sale de la receptora, entre corchetes.
+
 ## 0.2.0
 
 - Panel web nuevo, con el esquema de una central receptora: cola por prioridad, pantalla de gestión, plan de acción, contactos, bitácora e histórico de incidencias.

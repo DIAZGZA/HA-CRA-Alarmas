@@ -9,7 +9,7 @@ from collections import defaultdict
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from . import codes, dc09
+from . import codes, dc09, fibro
 from .codes import ALARMA, ARMADO, AVERIA, DESARMADO, INFO, Event
 from .store import Store
 
@@ -33,6 +33,7 @@ class Core:
         self._buckets: dict[str, tuple[float, float]] = {}
         self._warned: dict[str, float] = {}
         self._alarm_path: dict[int, tuple[float, str]] = {}
+        self._fibro = fibro.Tester()
 
     async def start(self) -> None:
         self.settings = await self.store.run(self.store.settings)
@@ -68,10 +69,21 @@ class Core:
         await self.store.run(self.store.unknown, number or "(vacío)", ip, kind, reason)
         await self.tell("desconocido", {})
 
-    async def capture(self, data: bytes, ip: str, port: int) -> None:
-        if self.settings.get("captura"):
-            await self.store.run(self.store.add_capture, ip, port, data[: dc09.MAX_FRAME])
-            await self.tell("captura", {})
+    async def capture(self, data: bytes, ip: str, port: int) -> bytes | None:
+        """Keeps what nobody understands. On the Fibro port it may also try an answer."""
+        if not self.settings.get("captura"):
+            return None
+        await self.store.run(self.store.add_capture, ip, port, data[: dc09.MAX_FRAME])
+        reply = None
+        if port == fibro.PORT and self.settings.get("fibro_respuestas"):
+            reply, name, changed = self._fibro.answer(ip, data)
+            if changed:
+                _LOGGER.warning("Fibro: la central ha cambiado lo que envía después de la respuesta «%s»", changed)
+                await self.store.run(self.store.add_capture, ip, port, b"", f"cambio tras {changed}")
+            if reply:
+                await self.store.run(self.store.add_capture, ip, port, reply, f"sale {name}")
+        await self.tell("captura", {})
+        return reply
 
     async def handle(self, frame: bytes, ip: str, port: int) -> bytes | None:
         """Process one frame. Returns the reply, or None to stay silent."""
@@ -81,8 +93,7 @@ class Core:
             msg = dc09.parse(frame)
         except dc09.FrameError as err:
             _LOGGER.debug("Mensaje descartado: %s", err)
-            await self.capture(frame, ip, port)
-            return None
+            return await self.capture(frame, ip, port)
 
         account = await self.store.run(self.store.account_by_number, msg.account) if msg.account else None
         if not account:

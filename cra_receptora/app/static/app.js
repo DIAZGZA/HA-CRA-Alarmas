@@ -398,11 +398,13 @@ async function verComunicaciones() {
         h("p", {}, "La central llama al número 900 de Asterisk. Copia esto al final de ", h("code", {}, "extensions.conf"), " y activa el puerto 4573 en la pestaña Configuración de esta aplicación."),
         h("pre", { id: "plan" }, planMarcacion()), h("div", { class: "acciones" }, boton("Copiar", accion(async () => { await copiar(planMarcacion()); avisar("Copiado"); }), "suave"))))),
     bloque("Escucha Fibro",
-      h("p", { class: "nota ojo" }, "Fibro es un protocolo cerrado y esta receptora todavía no lo entiende. Solo graba lo que llega al puerto 3061 por UDP, para poder estudiarlo. No contesta: no lo uses para proteger nada."),
+      h("p", { class: "nota ojo" }, "Fibro es un protocolo cerrado y esta receptora todavía no lo entiende. Graba lo que llega al puerto 3061 por UDP, para poder estudiarlo. No lo uses para proteger nada."),
+      h("label", { class: "marca" }, h("input", { type: "checkbox", checked: !!estado.ajustes.fibro_respuestas, onchange: accion((e) => api("ajustes", "PUT", { ...estado.ajustes, fibro_respuestas: e.target.checked }).then(cargar)) }),
+        " Probar respuestas (experimento): contesta a cada paquete con una respuesta distinta y apunta si la central cambia lo que envía. Déjalo unos minutos y descarga las capturas."),
       h("div", { class: "acciones" }, boton(activa ? "Dejar de escuchar" : "Empezar a escuchar", accion(() => api("ajustes", "PUT", { ...estado.ajustes, captura: !activa }).then(cargar)), "suave"),
         filas.length ? h("a", { class: "boton suave", href: "api/capturas.txt" }, "Descargar capturas") : null,
         filas.length ? boton("Borrar", accion(() => confirm("¿Borrar todas las capturas?") ? api("capturas", "DELETE").then(cargar) : null), "malo") : null),
-      filas.slice(0, 30).map((c) => h("article", { class: "ficha" }, h("p", { class: "tenue" }, `${hora(c.ts)}, ${c.ip}, ${c.bytes} bytes`), h("pre", {}, c.hex), h("pre", { class: "tenue" }, c.letras)))),
+      filas.slice(0, 30).map((c) => h("article", { class: "ficha" }, h("p", { class: "tenue" }, `${hora(c.ts)}, ${c.ip}, ${c.sentido === "llega" ? "llega" : c.sentido}, ${c.bytes} bytes`), h("pre", {}, c.hex), h("pre", { class: "tenue" }, c.letras)))),
   ];
 }
 

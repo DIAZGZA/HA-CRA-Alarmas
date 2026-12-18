@@ -42,7 +42,7 @@ CREATE TABLE IF NOT EXISTS desconocidos(
   veces INTEGER NOT NULL, ts REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS capturas(
   id INTEGER PRIMARY KEY, ts REAL NOT NULL, ip TEXT NOT NULL, puerto INTEGER NOT NULL,
-  datos BLOB NOT NULL);
+  datos BLOB NOT NULL, sentido TEXT NOT NULL DEFAULT 'llega');
 CREATE TABLE IF NOT EXISTS fotos(
   id INTEGER PRIMARY KEY, incidencia_id INTEGER NOT NULL, camara TEXT NOT NULL, nombre TEXT NOT NULL,
   ts REAL NOT NULL, fichero TEXT NOT NULL);
@@ -67,6 +67,7 @@ DEFAULTS: dict[str, Any] = {
     "conservar_dias": 365,
     "moviles": [],
     "captura": False,
+    "fibro_respuestas": False,  # answer Fibro with candidates, to find the right one
     "panel_voz": "/lovelace",
     "clave_telefono": "",  # created on the first start
 }
@@ -98,6 +99,8 @@ class Store:
         for name, kind in NEW_COLUMNS.items():
             if name not in present:
                 db.execute(f"ALTER TABLE abonados ADD COLUMN {name} {kind}")
+        if "sentido" not in {row["name"] for row in db.execute("PRAGMA table_info(capturas)")}:
+            db.execute("ALTER TABLE capturas ADD COLUMN sentido TEXT NOT NULL DEFAULT 'llega'")
         db.execute("INSERT OR IGNORE INTO ajustes VALUES('clave_telefono',?)", (json.dumps(secrets.token_hex(12)),))
         db.commit()
         return db
@@ -304,8 +307,8 @@ class Store:
     def forget_unknown(self, number: str) -> None:
         self._db.execute("DELETE FROM desconocidos WHERE numero=?", (number,))
 
-    def add_capture(self, ip: str, port: int, data: bytes) -> None:
-        self._db.execute("INSERT INTO capturas(ts,ip,puerto,datos) VALUES(?,?,?,?)", (time.time(), ip, port, data))
+    def add_capture(self, ip: str, port: int, data: bytes, direction: str = "llega") -> None:
+        self._db.execute("INSERT INTO capturas(ts,ip,puerto,datos,sentido) VALUES(?,?,?,?,?)", (time.time(), ip, port, data, direction))
         self._db.execute("DELETE FROM capturas WHERE id <= (SELECT MAX(id) FROM capturas) - ?", (MAX_CAPTURES,))
 
     def captures(self, limit: int = 200) -> list[dict[str, Any]]:

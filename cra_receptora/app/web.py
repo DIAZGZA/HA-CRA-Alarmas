@@ -352,6 +352,7 @@ class Web:
         for row in rows:
             data = row.pop("datos")
             row["bytes"] = len(data)
+            row.setdefault("sentido", "llega")
             row["hex"] = data.hex(" ")
             row["letras"] = "".join(chr(b) if 32 <= b < 127 else "·" for b in data)
         return web.json_response(rows)
@@ -361,7 +362,8 @@ class Web:
         rows = await self._run(self._store.captures, 1000)
         start = rows[-1]["ts"] if rows else 0
         places = {ip: f"equipo{i}" for i, ip in enumerate(dict.fromkeys(r["ip"] for r in reversed(rows)), 1)}
-        lines = [f"{r['ts'] - start:10.3f}  {places[r['ip']]}  puerto {r['puerto']}  {r['datos'].hex(' ')}" for r in reversed(rows)]
+        lines = [f"{r['ts'] - start:10.3f}  {places[r['ip']]}  puerto {r['puerto']}  "
+                 + ("" if r.get("sentido", "llega") == "llega" else f"[{r['sentido']}]  ") + r["datos"].hex(" ") for r in reversed(rows)]
         return web.Response(text="\n".join(lines) + "\n", headers={"Content-Disposition": 'attachment; filename="capturas.txt"'})
 
     async def _clear_captures(self, request: web.Request) -> web.Response:
@@ -382,7 +384,8 @@ class Web:
         data = await self._json(request)
         try:
             values = {"tolerancia": int(data["tolerancia"]), "conservar_dias": int(data["conservar_dias"]),
-                      "captura": bool(data["captura"]), "panel_voz": str(data.get("panel_voz") or "/lovelace").strip(),
+                      "captura": bool(data["captura"]), "fibro_respuestas": bool(data.get("fibro_respuestas", self._core.settings.get("fibro_respuestas"))),
+                      "panel_voz": str(data.get("panel_voz") or "/lovelace").strip(),
                       "moviles": [str(m).strip().removeprefix("notify.") for m in data["moviles"] if str(m).strip()]}
         except (KeyError, TypeError, ValueError):
             raise _bad("Algún ajuste no es válido") from None

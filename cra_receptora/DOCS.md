@@ -208,7 +208,19 @@ Está en la pestaña **Comunicaciones**.
 
 Graba lo que una Bentel o DSC envía por Fibro al puerto 3061 UDP, para estudiarlo. No lo interpreta ni contesta, así que la central dará fallo de receptora. Úsalo solo para pruebas.
 
-El archivo de capturas no lleva direcciones IP, pero puede llevar el número de abonado. No lo publiques sin mirarlo.
+El archivo de capturas no lleva direcciones IP, pero puede llevar el número de abonado y un identificador de la central. No lo publiques sin mirarlo.
+
+### Probar respuestas
+
+Es un experimento para averiguar qué respuesta espera la central, porque Fibro no está publicado.
+
+1. Activa **Empezar a escuchar** y marca **Probar respuestas**.
+2. Déjalo unos 10 minutos sin tocar la central.
+3. Pulsa **Descargar capturas**. Lo que contesta la receptora va entre corchetes, como `[sale eco]`. Si la central cambia lo que envía, aparece `[cambio tras …]` con la respuesta que lo provocó, y lo mismo en el registro de la aplicación.
+4. Desmarca **Probar respuestas** al acabar.
+
+> [!CAUTION]
+> Mientras dura la prueba, la central sigue dando fallo de receptora. No la uses con una central que dependa de esta receptora para avisarte.
 
 ## 🔒 Datos guardados
 

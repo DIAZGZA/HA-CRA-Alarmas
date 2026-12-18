@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "cra_receptora"))
-from app import codes, dc09  # noqa: E402
+from app import codes, dc09, fibro  # noqa: E402
 from app.core import Core, TcpReceiver, UdpReceiver  # noqa: E402
 from app.store import Store  # noqa: E402
 
@@ -294,6 +294,56 @@ def test_capture_only_when_asked(tmp_path):
             box.core.settings["captura"] = True
             assert await box.core.handle(b"\x01\x02fibro?", "10.0.0.9", 3061) is None
             assert (await box.store.run(box.store.captures))[0]["datos"] == b"\x01\x02fibro?"
+    asyncio.run(go())
+
+
+def fibro_hello(count: int) -> bytes:
+    """Like what a Bentel ABS-IP sends while nobody answers, with an invented sender."""
+    body = (b"\x10\x30" + bytes(7) + bytes([count]) + b"\x80" + (count + 1709).to_bytes(2, "big")
+            + bytes.fromhex("000a0b0c0d0e05") + bytes.fromhex("00000000000200090272") + b"0000000000000ABCDEF01")
+    return b"\x00\x00\xff\xff\xff\x7e" + (len(body) + 3).to_bytes(2, "big") + body
+
+
+def test_fibro_candidates():
+    hello = fibro_hello(4)
+    assert len(hello) == 59 and fibro._frame(hello)
+    tester = fibro.Tester()
+    names = []
+    for n in range(len(fibro.CANDIDATES)):
+        reply, name, changed = tester.answer("10.0.0.9", fibro_hello(4 + n))
+        assert reply and changed is None
+        names.append(name)
+        if name.startswith("cabecera"):
+            assert fibro._frame(reply) and reply[:5] == hello[:5]
+    assert len(set(names)) == len(fibro.CANDIDATES)
+    # The sender stops repeating itself: the answer sent before is the one to look at.
+    _, _, changed = tester.answer("10.0.0.9", hello[:20] + b"\x99" + hello[21:])
+    assert changed is None  # only a counter
+    _, _, changed = tester.answer("10.0.0.9", b"\x00\x00\xff\xff\xff\x7e\x00\x05\x20\x31")
+    assert changed == names[0]
+
+
+def test_fibro_answers_only_when_asked(tmp_path):
+    async def go():
+        async with Box(tmp_path) as box:
+            box.core.settings["captura"] = True
+            assert await box.core.handle(fibro_hello(4), "10.0.0.9", 3061) is None
+            box.core.settings["fibro_respuestas"] = True
+            assert await box.core.handle(fibro_hello(5), "10.0.0.9", 9500) is None
+            assert await box.core.handle(fibro_hello(6), "10.0.0.9", 3061) == fibro_hello(6)
+            rows = await box.store.run(box.store.captures)
+            assert [r["sentido"] for r in rows][:2] == ["sale eco", "llega"]
+            server = await asyncio.get_running_loop().create_datagram_endpoint(lambda: UdpReceiver(box.core, 3061), ("127.0.0.1", 0))
+            got = asyncio.get_running_loop().create_future()
+
+            class Panel(asyncio.DatagramProtocol):
+                def datagram_received(self, data, addr):
+                    got.set_result(data)
+            panel, _ = await asyncio.get_running_loop().create_datagram_endpoint(Panel, remote_addr=server[0].get_extra_info("sockname"))
+            panel.sendto(fibro_hello(7))
+            assert await asyncio.wait_for(got, 2) == fibro_hello(7)  # a new sender starts with the echo
+            panel.close()
+            server[0].close()
     asyncio.run(go())
 
 
