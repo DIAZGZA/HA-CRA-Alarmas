@@ -76,10 +76,10 @@ class Core:
         await self.store.run(self.store.add_capture, ip, port, data[: dc09.MAX_FRAME])
         reply = None
         if port == fibro.PORT and self.settings.get("fibro_respuestas"):
-            reply, name, changed = self._fibro.answer(ip, data)
-            if changed:
-                _LOGGER.warning("Fibro: la central ha cambiado lo que envía después de la respuesta «%s»", changed)
-                await self.store.run(self.store.add_capture, ip, port, b"", f"cambio tras {changed}")
+            reply, name, news = self._fibro.answer(ip, data, self.settings.get("fibro_respuesta", ""))
+            if news:
+                _LOGGER.warning("Fibro: la central hace algo nuevo: %s", news)
+                await self.store.run(self.store.add_capture, ip, port, b"", news)
             if reply:
                 await self.store.run(self.store.add_capture, ip, port, reply, f"sale {name}")
         await self.tell("captura", {})

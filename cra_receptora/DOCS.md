@@ -216,7 +216,12 @@ Es un experimento para averiguar qué respuesta espera la central, porque Fibro 
 
 1. Activa **Empezar a escuchar** y marca **Probar respuestas**.
 2. Déjalo unos 10 minutos sin tocar la central.
-3. Pulsa **Descargar capturas**. Lo que contesta la receptora va entre corchetes, como `[sale eco]`. Si la central cambia lo que envía, aparece `[cambio tras …]` con la respuesta que lo provocó, y lo mismo en el registro de la aplicación.
+3. Pulsa **Descargar capturas**. Lo que contesta la receptora va entre corchetes, como `[sale eco]`. Si la central hace algo nuevo, aparece con la respuesta enviada justo antes, y lo mismo en el registro de la aplicación:
+   - `[cambio tras …]`: envía un paquete distinto.
+   - `[silencio de N s tras …]`: deja de insistir más de 2 minutos. Sin respuesta nunca descansa más de uno.
+   - `[reinicio tras …]`: vuelve a empezar la conexión desde cero.
+
+En **Qué respuesta** puedes elegir una sola, para comprobar si una que ha dado señales lo hace siempre.
 4. Desmarca **Probar respuestas** al acabar.
 
 > [!CAUTION]

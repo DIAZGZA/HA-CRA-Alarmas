@@ -1,5 +1,10 @@
 # Cambios
 
+## 0.3.1
+
+- Probar respuestas Fibro: se puede elegir **una sola respuesta** para probarla sola, en vez de todas en rotación.
+- Detecta también cuando la central **se calla** más de 2 minutos o **vuelve a empezar** su contador después de una respuesta, no solo cuando cambia lo que envía.
+
 ## 0.3.0
 
 - Escucha Fibro: nueva casilla **Probar respuestas** (experimento). Contesta a cada paquete de la central con una respuesta distinta, la apunta en las capturas y avisa si la central cambia lo que envía. Sirve para averiguar qué respuesta espera una central Bentel o DSC.

@@ -68,6 +68,7 @@ DEFAULTS: dict[str, Any] = {
     "moviles": [],
     "captura": False,
     "fibro_respuestas": False,  # answer Fibro with candidates, to find the right one
+    "fibro_respuesta": "",  # only this candidate; empty: all of them in turn
     "panel_voz": "/lovelace",
     "clave_telefono": "",  # created on the first start
 }

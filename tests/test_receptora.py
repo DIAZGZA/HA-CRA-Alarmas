@@ -317,10 +317,26 @@ def test_fibro_candidates():
             assert fibro._frame(reply) and reply[:5] == hello[:5]
     assert len(set(names)) == len(fibro.CANDIDATES)
     # The sender stops repeating itself: the answer sent before is the one to look at.
-    _, _, changed = tester.answer("10.0.0.9", hello[:20] + b"\x99" + hello[21:])
-    assert changed is None  # only a counter
+    later = fibro_hello(4 + len(names))
+    _, _, changed = tester.answer("10.0.0.9", later[:20] + b"\x99" + later[21:])
+    assert changed is None  # only a counter, going up
     _, _, changed = tester.answer("10.0.0.9", b"\x00\x00\xff\xff\xff\x7e\x00\x05\x20\x31")
-    assert changed == names[0]
+    assert changed == f"cambio tras {names[0]}"
+
+
+def test_fibro_silence_restart_and_one_answer():
+    clock = [0.0]
+    tester = fibro.Tester(now=lambda: clock[0])
+    for n, wait in enumerate((0, 3, 63, 3)):  # what it does when nobody answers well
+        clock[0] += wait
+        reply, name, news = tester.answer("10.0.0.9", fibro_hello(10 + n), only="eco tipo 90 30")
+        assert name == "eco tipo 90 30" and reply[8:10] == b"\x90\x30" and news is None
+    clock[0] += 250
+    assert tester.answer("10.0.0.9", fibro_hello(200))[2] == "silencio de 250 s tras eco tipo 90 30"
+    clock[0] += 3
+    assert tester.answer("10.0.0.9", fibro_hello(4))[2].startswith("reinicio tras ")
+    # An unknown name goes back to all of them in turn: two were used just above.
+    assert tester.answer("10.0.0.9", fibro_hello(5), only="no existe")[1] == fibro.NAMES[2]
 
 
 def test_fibro_answers_only_when_asked(tmp_path):
