@@ -34,6 +34,11 @@
 
 ---
 
+> [!WARNING]
+> **Este proyecto se ha mudado a [ha-bentel-absoluta](https://github.com/DIAZGZA/ha-bentel-absoluta#-cra-receptora).** Las versiones nuevas saldrán allí; instálalo desde esa página.
+>
+> Si ya la tienes instalada desde aquí, sigue funcionando. Antes de cambiar, lee [qué pasa con tus datos](https://github.com/DIAZGZA/ha-bentel-absoluta#-cra-receptora).
+
 > [!IMPORTANT]
 > Es un proyecto personal, **no una central receptora homologada**. Úsalo como complemento: no sustituye a un servicio de seguridad contratado ni avisa a la policía.
 
